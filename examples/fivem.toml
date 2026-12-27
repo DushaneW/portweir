@@ -1,0 +1,20 @@
+# FiveM
+[[service]]
+protocol = "tcp"
+port = 30120
+per_ip = 25
+burst = 50
+total = 1000
+total_burst = 2000
+adaptive = true
+connections = 120
+
+[[service]]
+protocol = "udp"
+port = 30120
+bandwidth = { bytes_per_second = 20000000, burst_bytes = 5000000 }
+per_ip = 500
+burst = 1000
+total = 30000
+total_burst = 60000
+adaptive = true

@@ -1,0 +1,10 @@
+# Minecraft Java
+[[service]]
+protocol = "tcp"
+port = 25565
+per_ip = 8
+burst = 16
+total = 500
+total_burst = 1000
+adaptive = true
+connections = 40

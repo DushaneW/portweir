@@ -5,6 +5,8 @@ __pycache__/
 /xdp/*.o
 /xdp/portweir-xdp
 host.toml
+/combined.toml
+host.toml.observed
 !examples/host.toml
 *.pem
 *.db

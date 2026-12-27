@@ -1,0 +1,10 @@
+# Public HTTPS endpoint. Leave the loopback upstream private.
+[[service]]
+protocol = "tcp"
+port = 443
+per_ip = 60
+burst = 120
+total = 6000
+total_burst = 12000
+connections = 400
+adaptive = true

@@ -1,0 +1,10 @@
+# CS2
+[[service]]
+protocol = "udp"
+port = 27015
+bandwidth = { bytes_per_second = 16000000, burst_bytes = 4000000 }
+per_ip = 300
+burst = 600
+total = 25000
+total_burst = 50000
+adaptive = true

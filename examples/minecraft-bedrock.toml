@@ -1,0 +1,20 @@
+# Match server-port and server-portv6 to the actual listeners.
+[[service]]
+protocol = "udp"
+port = 19132
+bandwidth = { bytes_per_second = 12000000, burst_bytes = 3000000 }
+per_ip = 300
+burst = 600
+total = 20000
+total_burst = 40000
+adaptive = true
+
+[[service]]
+protocol = "udp"
+port = 19133
+bandwidth = { bytes_per_second = 12000000, burst_bytes = 3000000 }
+per_ip = 300
+burst = 600
+total = 20000
+total_burst = 40000
+adaptive = true

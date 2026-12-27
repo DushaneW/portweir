@@ -12,6 +12,8 @@ The Linux x86_64 musl release build ran under Ubuntu in WSL2, kernel
 | Host | Concurrent TCP and echo limits applied independently to IPv4 and IPv6. Existing TCP sessions still exchanged data. |
 | XDP | On veth, both modes counted four excess UDP packets and two excess SYNs across IPv4 and IPv6. Only enforcement dropped them. |
 | HTTPS | Login returned 200 then 429. A separate API request still returned 200. |
+| Shop example | A temporary NGINX server with the README snippets returned 200 for both cart and checkout. Login stayed at 200 in dry run and reached 429 with limits enabled. The upstream served test files, with no payment integration. |
+| Profiles | All ten TOML files passed the kernel check. The combined website, FiveM and CS2 profile installed five service chains in observation mode. |
 | Panel | Status reported 11 matches and 5 drops. Prometheus recorded 4 UDP drops. |
 | Cleanup | An unrelated table survived removal. Apply and remove both refused a same-name table without the management chain. |
 | Monitoring | The collector and panel ran under separate non-root accounts. With no samples the status endpoint returned 503. |
