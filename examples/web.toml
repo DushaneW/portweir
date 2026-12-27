@@ -1,0 +1,16 @@
+# Initial SYN packets, including retransmissions. Tune before enforcing.
+[[service]]
+protocol = "tcp"
+port = 443
+per_ip = 30
+burst = 60
+total = 4000
+total_burst = 8000
+
+[[service]]
+protocol = "tcp"
+port = 80
+per_ip = 15
+burst = 30
+total = 1500
+total_burst = 3000

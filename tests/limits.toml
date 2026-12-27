@@ -1,0 +1,15 @@
+[[service]]
+protocol = "udp"
+port = 9999
+per_ip = 1
+burst = 2
+total = 1
+total_burst = 6
+
+[[service]]
+protocol = "tcp"
+port = 8443
+per_ip = 1
+burst = 2
+total = 1
+total_burst = 6

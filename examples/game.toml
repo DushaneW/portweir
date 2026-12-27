@@ -1,0 +1,8 @@
+# Illustrative UDP budget. Measure packet rates for your game first.
+[[service]]
+protocol = "udp"
+port = 27015
+per_ip = 250
+burst = 500
+total = 25000
+total_burst = 50000
