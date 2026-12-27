@@ -1,0 +1,84 @@
+import sqlite3
+import unittest
+from unittest.mock import Mock
+
+from monitor.alerts import AlertState
+from monitor.collect import record, snapshot
+
+
+def sample(ts, packets, generation=1):
+    return {
+        "time": ts,
+        "mode": "enforce",
+        "generation": generation,
+        "services": {"tcp_443": {"matched": packets, "excess": 0, "dropped": 0}},
+    }
+
+
+class HistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.execute("CREATE TABLE samples(ts INTEGER PRIMARY KEY, payload TEXT)")
+
+    def test_rate_needs_two_samples(self):
+        first, second = sample(10, 100), sample(15, 120)
+        record(self.db, first, None)
+        record(self.db, second, first)
+        self.assertIsNone(first["matched_pps"])
+        self.assertEqual(second["matched_pps"], 4)
+        self.assertEqual(second["excess_pps"], 0)
+
+    def test_discontinuous_samples(self):
+        first = sample(10, 100)
+        record(self.db, first, None)
+        for current in [
+            sample(15, 130, 2),
+            sample(15, 2),
+            sample(50, 150),
+            sample(5, 130),
+        ]:
+            record(self.db, current, first)
+            self.assertIsNone(current["matched_pps"])
+
+    def test_retention(self):
+        record(self.db, sample(1, 1), None)
+        record(self.db, sample(86402, 2), None)
+        self.assertEqual(
+            self.db.execute("SELECT ts FROM samples").fetchall(), [(86402,)]
+        )
+
+    def test_unmanaged_table_is_not_a_sample(self):
+        with self.assertRaises(ValueError):
+            snapshot({"nftables": [{"table": {"handle": 1}}]})
+
+
+class AlertTests(unittest.TestCase):
+    def test_threshold_cooldown_and_recovery(self):
+        state = AlertState(100)
+        events = []
+        for now, rate in [
+            (0, None),
+            (1, 99),
+            (2, 100),
+            (3, 150),
+            (10, 0),
+            (305, None),
+            (310, 0),
+        ]:
+            state.update({"mode": "observe", "excess_pps": rate}, now, events.append)
+        self.assertEqual(len(events), 2)
+        self.assertIn("Threshold exceeded", events[0])
+        self.assertIn("Recovered", events[1])
+
+    def test_retry_after_delivery_error(self):
+        state = AlertState(10)
+        data = {"mode": "enforce", "excess_pps": 14}
+        delivery = Mock(side_effect=[OSError(), None])
+        with self.assertRaises(OSError):
+            state.update(data, 0, delivery)
+        self.assertFalse(state.active)
+        state.update(data, 10, delivery)
+        state.update(data, 31, delivery)
+        self.assertEqual(delivery.call_count, 2)
+        self.assertTrue(state.active)

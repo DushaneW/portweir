@@ -7,11 +7,14 @@ function chart(samples) {
   const start = samples[0].time;
   const end = samples.at(-1).time;
   for (const [id, key] of [["traffic", "matched_pps"], ["over", "excess_pps"]]) {
-    const points = samples.map(s => [
-      900 * (s.time - start) / Math.max(1, end - start),
-      145 - 140 * s[key] / peak
-    ].join(","));
-    el(id).setAttribute("points", points.join(" "));
+    const points = samples.map((s, i) => {
+      if (s[key] == null) return "";
+      const command = samples[i - 1]?.[key] == null ? "M" : "L";
+      const x = 900 * (s.time - start) / Math.max(1, end - start);
+      const y = 145 - 140 * s[key] / peak;
+      return command + x + " " + y;
+    });
+    el(id).setAttribute("d", points.join(" "));
   }
   el("range").textContent = clock(start) + " – " + clock(end);
 }
@@ -24,8 +27,10 @@ async function refresh() {
     const latest = samples.at(-1);
     el("mode").textContent = latest.mode;
     el("stamp").textContent = clock(latest.time);
-    el("matched").textContent = format.format(latest.matched_pps);
-    el("excess").textContent = format.format(latest.excess_pps);
+    for (const field of ["matched", "excess"]) {
+      const rate = latest[field + "_pps"];
+      el(field).textContent = rate == null ? "—" : format.format(rate);
+    }
     el("dropped").textContent = format.format(latest.dropped);
     chart(samples);
     const body = document.querySelector("tbody");
@@ -44,7 +49,7 @@ async function refresh() {
     el("stamp").textContent = "Data unavailable";
     document.querySelector("tbody").replaceChildren();
     for (const id of ["matched", "excess", "dropped"]) el(id).textContent = "—";
-    for (const id of ["traffic", "over"]) el(id).removeAttribute("points");
+    for (const id of ["traffic", "over"]) el(id).removeAttribute("d");
     el("range").textContent = "";
   }
   setTimeout(refresh, 5000);

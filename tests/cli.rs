@@ -15,6 +15,8 @@ fn observe_is_default() {
     let rules = render("examples/web.toml", &[]);
     assert!(!rules.contains("drop"));
     assert!(!rules.contains("flush"));
+    assert!(rules.starts_with("create table inet portweir\n"));
+    assert!(!rules.contains("delete "));
     assert!(rules.contains("iifname \"lo\" return"));
     assert!(rules.contains("tcp flags & (fin | syn | rst | ack) == syn"));
 }

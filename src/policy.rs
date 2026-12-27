@@ -37,7 +37,9 @@ enum Protocol {
     Echo,
 }
 
-pub const REMOVE: &str = "destroy table inet portweir\n";
+// Both deletions must succeed in the same transaction. An unmarked table survives.
+pub const REMOVE: &str =
+    "delete chain inet portweir managed_by_portweir\ndelete table inet portweir\n";
 const FAMILIES: [(&str, &str); 2] = [("ip", "ipv4_addr"), ("ip6", "ipv6_addr")];
 
 impl Service {
@@ -137,7 +139,9 @@ pub fn render(config: &str, enforce: bool) -> Result<String, String> {
         return Err("an address cannot be both trusted and blocked".into());
     }
     let verdict = if enforce { "drop" } else { "return" };
-    let mut rules = format!("{REMOVE}table inet portweir {{\n");
+    let mut rules = String::from(
+        "create table inet portweir\ntable inet portweir {\n  chain managed_by_portweir {}\n",
+    );
     let mut input = String::from(
         "  chain ingress_local {\n    type filter hook input priority -10; policy accept;\n    iifname \"lo\" return\n",
     );

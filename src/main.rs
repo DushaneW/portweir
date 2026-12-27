@@ -8,8 +8,24 @@ use std::process::{Command, ExitCode, Stdio};
 const USAGE: &str = "usage: portweir render|check|apply FILE [--enforce]
        portweir status|remove";
 
+const NFT: &str = "/usr/sbin/nft";
+
+fn table_exists() -> Result<bool, String> {
+    let output = Command::new(NFT)
+        .args(["list", "tables", "inet"])
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("cannot list nftables tables: {e}"))?;
+    if !output.status.success() {
+        return Err("cannot determine whether the Portweir table exists".into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .any(|line| line.trim() == "table inet portweir"))
+}
+
 fn nft(args: &[&str], input: Option<&str>) -> Result<(), String> {
-    let mut child = Command::new("/usr/sbin/nft")
+    let mut child = Command::new(NFT)
         .args(args)
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -32,7 +48,12 @@ fn nft(args: &[&str], input: Option<&str>) -> Result<(), String> {
 fn run(args: &[String]) -> Result<(), String> {
     match args {
         [cmd] if cmd == "status" => return nft(&["-t", "list", "table", "inet", "portweir"], None),
-        [cmd] if cmd == "remove" => return nft(&["-f", "-"], Some(policy::REMOVE)),
+        [cmd] if cmd == "remove" => {
+            if table_exists()? {
+                nft(&["-f", "-"], Some(policy::REMOVE))?;
+            }
+            return Ok(());
+        }
         [cmd] if cmd == "--help" => {
             println!("{USAGE}");
             return Ok(());
@@ -51,10 +72,13 @@ fn run(args: &[String]) -> Result<(), String> {
         return Err(USAGE.into());
     }
     let config = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let rules = policy::render(&config, enforce)?;
+    let mut rules = policy::render(&config, enforce)?;
     if cmd == "render" {
         print!("{rules}");
         return Ok(());
+    }
+    if table_exists()? {
+        rules.insert_str(0, policy::REMOVE);
     }
     nft(&["-c", "-f", "-"], Some(&rules))?;
     if cmd == "apply" {

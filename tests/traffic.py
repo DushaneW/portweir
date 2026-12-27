@@ -1,4 +1,5 @@
 """Exercise the local input hook in an empty network namespace."""
+
 import socket
 import subprocess
 import sys
@@ -17,9 +18,10 @@ def receive_count(server):
         return count
 
 
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as v4, socket.socket(
-    socket.AF_INET6, socket.SOCK_DGRAM
-) as v6:
+with (
+    socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as v4,
+    socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as v6,
+):
     v4.bind(("127.0.0.1", 9999))
     v6.bind(("::1", 9999))
     for server in (v4, v6):
@@ -28,7 +30,9 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as v4, socket.socket(
     assert receive_count(v4) == (2 if enforce else 4)
     assert receive_count(v6) == (2 if enforce else 4)
 
-rules = subprocess.check_output(["nft", "list", "chain", "inet", "portweir", "udp_9999"], text=True)
+rules = subprocess.check_output(
+    ["nft", "list", "chain", "inet", "portweir", "udp_9999"], text=True
+)
 for label in ("total", "ip"):
     line = next(row for row in rules.splitlines() if f'comment "{label}"' in row)
     assert "counter packets 2 " in line, rules

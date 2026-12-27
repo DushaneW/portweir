@@ -1,4 +1,5 @@
 """Time local policy operations in a disposable Linux network namespace."""
+
 import os
 import statistics
 import subprocess
@@ -11,7 +12,13 @@ for operation in ("render", "check", "apply"):
     timings = []
     for _ in range(31):
         start = time.perf_counter_ns()
-        subprocess.run([binary, operation, "examples/all.toml"], stdout=subprocess.DEVNULL, check=True)
+        subprocess.run(
+            [binary, operation, "examples/all.toml"],
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
         timings.append((time.perf_counter_ns() - start) / 1e6)
     values = sorted(timings[1:])
-    print(f"{operation}: median {statistics.median(values):.2f} ms, p95 {values[28]:.2f} ms")
+    print(
+        f"{operation}: median {statistics.median(values):.2f} ms, p95 {values[28]:.2f} ms"
+    )

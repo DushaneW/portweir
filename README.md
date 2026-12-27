@@ -66,7 +66,8 @@ keeping one day in SQLite. The chart and API show the last 180 samples.
 In observe mode, excess packets still pass this layer. In enforce mode they
 are dropped. Matched counts include tracked SYNs, selected UDP, echo and
 address-list matches. XDP and NGINX have separate counters. Rates are
-estimates across successive samples and may be discontinuous on reload.
+computed from two consecutive samples of the same table. A dash in the panel
+or JSON null indicates a missing measurement, including after a reload.
 
 For optional Discord alerts, store a webhook URL in a root-only file
 `/etc/portweir/discord` with mode 0600. Start `portweir-alerts.service`
@@ -121,10 +122,14 @@ set has a separate memory cost. Inspect the generated batch before applying.
 ## Try it in observe mode
 
 Use a recent Linux host with nftables at `/usr/sbin/nft`, support for
-`destroy table` and dynamic sets, and permission to administer the network
+dynamic sets and permission to administer the network
 namespace. The example covers TCP ports 80 and 443 on **all** interfaces
 except `lo`. Reserve the entire `inet portweir` table for this tool.
 Applying a profile replaces that table and resets its counters and limits.
+The standalone render command emits a create-only batch. The CLI will only
+replace or remove a table containing the empty `managed_by_portweir` chain.
+If upgrading from an earlier build, inspect the existing table and use the
+old binary to remove it only after confirming that Portweir created it.
 
 Build with stable Rust, or skip the build and use the Linux x86_64 archive.
 
@@ -143,9 +148,10 @@ sudo /usr/local/bin/portweir apply host.toml
 sudo /usr/local/bin/portweir status
 ```
 
-Observe during normal peak traffic. In each service chain, the first counter
-counts packets over the shared budget. The next two count packets over the
-IPv4 and IPv6 source budgets. The final counter counts the remainder.
+Observe during normal peak traffic. Read counter comments by name.
+`total` tracks excess shared traffic, `ip` and `ip6` track excess per source,
+`pressure_*` records adaptive limits, and `connections_*` counts connection
+limit matches. The final `within` counter counts the remainder.
 Observe mode returns all of them to the normal firewall path.
 
 Edit the profile to match your services. Keep management ports out of the
@@ -167,7 +173,7 @@ The CLI checks the batch with `nft -c` before submitting it in one transaction.
 
 ## Budgeting
 
-Each `[[service]]` selects one protocol and destination port. Combine entries
+Each `[[service]]` selects one protocol with a port or `all = true`. Combine entries
 in one file for up to 64 bindings. See [web](examples/web.toml) and
 [game](examples/game.toml) for illustrative values.
 
@@ -200,6 +206,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
+python3 -m unittest discover -s tests
 sudo sh tests/netns.sh
 ```
 
@@ -210,7 +217,8 @@ replacement and cleanup. These are functional tests. No throughput benchmark
 has been published.
 
 
-Additional isolated tests use `sudo sh tests/profiles.sh`,
+Additional isolated tests use `sudo sh tests/host.sh` (iputils-ping),
+`sudo sh tests/profiles.sh`,
 `sudo sh tests/panel.sh`, `sudo sh tests/http.sh` (NGINX, OpenSSL and curl),
 and `sudo sh tests/xdp.sh` (after building XDP, with veth support).
 See [verification notes](TESTING.md) for measurements and limitations.

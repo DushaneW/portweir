@@ -13,9 +13,11 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked
-      - run: sudo apt-get update && sudo apt-get install -y nftables
+      - run: python3 -m unittest discover -s tests
+      - run: sudo apt-get update && sudo apt-get install -y nftables iputils-ping
       - run: sudo sh tests/netns.sh
       - run: sudo sh tests/profiles.sh
+      - run: sudo sh tests/host.sh
       - run: sudo sh tests/panel.sh
       - run: sudo apt-get install -y clang libbpf-dev libelf-dev nginx
       - run: make -C xdp

@@ -8,10 +8,13 @@ The Linux x86_64 musl release build ran under Ubuntu in WSL2, kernel
 | TCP | Two connections exchanged data. The third timed out under enforcement. |
 | UDP | Four of eight packets passed. Two exceeded per-address limits and two exceeded the aggregate limit. |
 | Adaptive | A fresh source received two packets of burst capacity instead of four after pressure activated. |
-| XDP | A veth link delivered two of four local UDP packets. The map recorded two excess packets. |
+| Host | Concurrent TCP and echo limits applied independently to IPv4 and IPv6. Existing TCP sessions still exchanged data. |
+| XDP | On veth, both modes counted four excess UDP packets and two excess SYNs across IPv4 and IPv6. Only enforcement dropped them. |
 | HTTPS | Login returned 200 then 429. A separate API request still returned 200. |
 | Panel | Status reported 11 matches and 5 drops. Prometheus recorded 4 UDP drops. |
-| Cleanup | The unrelated table survived removal. |
+| Cleanup | An unrelated table survived removal. Apply and remove both refused a same-name table without the management chain. |
+| Monitoring | The collector and panel ran under separate non-root accounts. With no samples the status endpoint returned 503. |
+| Alerts | Local tests simulated threshold transitions, cooldown and a delivery error. No webhook was contacted. |
 
 ## Policy update time
 
@@ -22,10 +25,13 @@ Windows volume. The apply operation includes a separate nftables check.
 
 | Operation | Median | p95 |
 | --- | ---: | ---: |
-| Render | 9.74 ms | 10.59 ms |
-| Check | 72.31 ms | 83.24 ms |
-| Apply | 132.33 ms | 152.80 ms |
+| Render | 14.79 ms | 19.15 ms |
+| Check | 126.57 ms | 156.71 ms |
+| Apply | 181.31 ms | 199.88 ms |
 
 These figures do not establish a packets-per-second or bandwidth rating.
 The tests did not involve an external target, physical NIC, production game
 server, upstream filtering provider or live Discord webhook.
+Systemd unit verification and staged installation do not exercise boot or
+service restart on a production host. No security audit or production
+capacity certification is implied.

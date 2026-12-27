@@ -1,4 +1,5 @@
 """Loopback-only status API. No firewall privileges or writable routes."""
+
 import json
 import os
 import sqlite3
@@ -9,15 +10,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/portweir"))
-ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/style.css": ("style.css", "text/css")}
+ASSETS = {
+    "/": ("index.html", "text/html"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/style.css": ("style.css", "text/css"),
+}
 
 
-def history():
+def history(limit=180):
     with closing(sqlite3.connect(f"file:{STATE}/history.db?mode=ro", uri=True)) as db:
-        rows = db.execute("SELECT payload FROM samples ORDER BY ts DESC LIMIT 180")
+        rows = db.execute(
+            "SELECT payload FROM samples ORDER BY ts DESC LIMIT ?", (limit,)
+        )
         data = [json.loads(row[0]) for row in rows]
-    if not data or time.time() - data[0]["time"] > 20:
+    if not data or not 0 <= time.time() - data[0]["time"] <= 20:
         raise ValueError("collector offline")
     return data[::-1]
 
@@ -41,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
             body = (ROOT / file).read_bytes()
         elif self.path in ("/api/status", "/api/history", "/metrics"):
             try:
-                data = history()
+                data = history(180 if self.path == "/api/history" else 1)
             except (ValueError, sqlite3.Error):
                 return self.send_error(503, "Collector offline")
             if self.path == "/metrics":
@@ -49,14 +55,18 @@ class Handler(BaseHTTPRequestHandler):
                 body = ("\n".join(metrics(data[-1])) + "\n").encode()
             else:
                 mime = "application/json"
-                body = json.dumps(data[-1] if self.path == "/api/status" else data).encode()
+                body = json.dumps(
+                    data[-1] if self.path == "/api/status" else data
+                ).encode()
         else:
             return self.send_error(404)
         self.send_response(200)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+        self.send_header(
+            "Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'"
+        )
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)

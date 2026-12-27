@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 bin=${1:-target/release/portweir}
 root=${DESTDIR:-}
+if [ ! -f "$bin" ]; then
+    echo "Missing Portweir binary: $bin" >&2
+    exit 1
+fi
 if [ -z "$root" ]; then
     test "$(id -u)" = 0
     test -x /usr/sbin/nft
@@ -12,8 +16,10 @@ if [ -z "$root" ]; then
 fi
 install -Dm755 "$bin" "$root/usr/local/bin/portweir"
 install -d -m755 "$root/usr/local/lib/portweir" "$root/etc/systemd/system"
-install -m644 monitor/*.py monitor/*.html monitor/*.js monitor/*.css "$root/usr/local/lib/portweir/"
-install -m644 deploy/*.service "$root/etc/systemd/system/"
+install -m644 monitor/alerts.py monitor/collect.py monitor/server.py \
+    monitor/index.html monitor/app.js monitor/style.css "$root/usr/local/lib/portweir/"
+install -m644 deploy/portweir.service deploy/portweir-collect.service \
+    deploy/portweir-panel.service deploy/portweir-alerts.service "$root/etc/systemd/system/"
 install -d -m750 "$root/etc/portweir"
 if [ ! -e "$root/etc/portweir/host.toml" ]; then
     install -m640 examples/all.toml "$root/etc/portweir/host.toml"
