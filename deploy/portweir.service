@@ -1,0 +1,24 @@
+[Unit]
+Description=Portweir host rules
+After=nftables.service firewalld.service
+Before=portweir-collect.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/portweir/mode
+ExecStart=/usr/local/bin/portweir apply /etc/portweir/host.toml $FLAGS
+ExecReload=/usr/local/bin/portweir apply /etc/portweir/host.toml $FLAGS
+ExecStop=/usr/local/bin/portweir remove
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

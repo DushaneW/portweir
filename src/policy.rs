@@ -1,10 +1,15 @@
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::net::IpAddr;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Policy {
+    #[serde(default)]
+    trusted: BTreeSet<IpAddr>,
+    #[serde(default)]
+    blocked: BTreeSet<IpAddr>,
     service: Vec<Service>,
 }
 
@@ -12,72 +17,171 @@ struct Policy {
 #[serde(deny_unknown_fields)]
 struct Service {
     protocol: Protocol,
-    port: u16,
+    port: Option<u16>,
+    #[serde(default)]
+    all: bool,
     per_ip: u32,
     burst: u32,
     total: u32,
     total_burst: u32,
+    #[serde(default)]
+    adaptive: bool,
+    connections: Option<u32>,
 }
 
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Deserialize, PartialEq, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum Protocol {
     Tcp,
     Udp,
+    Echo,
 }
 
 pub const REMOVE: &str = "destroy table inet portweir\n";
+const FAMILIES: [(&str, &str); 2] = [("ip", "ipv4_addr"), ("ip6", "ipv6_addr")];
 
-pub fn render(config: &str, enforce: bool) -> Result<String, String> {
-    let policy: Policy = toml::from_str(config).map_err(|e| e.to_string())?;
-    if !(1..=64).contains(&policy.service.len()) {
-        return Err("configure between 1 and 64 services".into());
-    }
-    let mut seen = BTreeSet::new();
-    let mut rules = format!("{REMOVE}table inet portweir {{\n");
-    let mut dispatch = String::new();
-    let verdict = if enforce { "drop" } else { "return" };
-
-    for s in policy.service {
-        let (proto, flags) = match s.protocol {
-            Protocol::Tcp => ("tcp", " tcp flags & (fin | syn | rst | ack) == syn"),
-            Protocol::Udp => ("udp", ""),
-        };
-        let id = format!("{proto}_{}", s.port);
-        if !seen.insert(id.clone()) {
-            return Err(format!("duplicate service {id}"));
+impl Service {
+    fn binding(&self) -> Result<(String, String), String> {
+        if self.all == self.port.is_some() || self.port == Some(0) {
+            return Err("select one nonzero port or all = true".into());
         }
-        if s.port == 0
-            || s.per_ip == 0
-            || s.burst == 0
-            || s.total < s.per_ip
-            || s.total_burst < s.burst
+        let proto = match self.protocol {
+            Protocol::Tcp => "tcp",
+            Protocol::Udp => "udp",
+            Protocol::Echo if self.all => "echo",
+            Protocol::Echo => return Err("echo requires all = true".into()),
+        };
+        let (id, mut selector) = match self.port {
+            Some(port) => (format!("{proto}_{port}"), format!("{proto} dport {port}")),
+            None => (format!("{proto}_all"), format!("meta l4proto {proto}")),
+        };
+        if self.per_ip == 0
+            || self.burst == 0
+            || self.total < self.per_ip
+            || self.total_burst < self.burst
         {
             return Err(format!(
                 "{id}: use positive values and totals >= per-IP limits"
             ));
         }
-        writeln!(dispatch, "    {proto} dport {}{flags} jump {id}", s.port).unwrap();
-        for (family, kind) in [("ip", "ipv4_addr"), ("ip6", "ipv6_addr")] {
-            writeln!(rules, "  set {id}_{family} {{ type {kind}; flags dynamic,timeout; timeout 30s; size 16384; }}").unwrap();
+        if self.connections.is_some()
+            && (self.protocol != Protocol::Tcp || self.connections == Some(0))
+        {
+            return Err(format!(
+                "{id}: connections requires TCP and a positive limit"
+            ));
         }
-        writeln!(rules, "  chain {id} {{").unwrap();
-        // Bound traffic before allocating state for a previously unseen address.
+        if self.protocol == Protocol::Tcp {
+            selector.push_str(" tcp flags & (fin | syn | rst | ack) == syn");
+        }
+        Ok((id, selector))
+    }
+
+    fn chain(&self, id: &str, verdict: &str) -> String {
+        let mut sets = String::new();
+        let mut rules = format!("  chain {id} {{\n");
+        if self.adaptive {
+            writeln!(
+                sets,
+                "  set {id}_busy {{ type inet_proto; flags dynamic,timeout; timeout 10s; size 4; }}"
+            )
+            .unwrap();
+            let threshold = self.total - self.total / 5;
+            writeln!(rules,"    limit rate over {threshold}/second burst {} packets update @{id}_busy {{ meta l4proto }}", self.total_burst).unwrap();
+        }
         writeln!(
             rules,
             "    limit rate over {}/second burst {} packets counter {verdict} comment \"total\"",
-            s.total, s.total_burst
+            self.total, self.total_burst
         )
         .unwrap();
-        for family in ["ip", "ip6"] {
-            writeln!(rules, "    update @{id}_{family} {{ {family} saddr limit rate over {}/second burst {} packets }} counter {verdict} comment \"{family}\"", s.per_ip, s.burst).unwrap();
+
+        for (family, kind) in FAMILIES {
+            if let Some(max) = self.connections {
+                writeln!(
+                    sets,
+                    "  set {id}_{family}_conn {{ type {kind}; flags dynamic; size 16384; }}"
+                )
+                .unwrap();
+                writeln!(rules,"    add @{id}_{family}_conn {{ {family} saddr ct count over {max} }} counter {verdict} comment \"connections_{family}\"").unwrap();
+            }
+            if self.adaptive {
+                let name = format!("{id}_{family}_tight");
+                meter(&mut sets, &name, kind);
+                let rate = self.per_ip.div_ceil(2);
+                let burst = self.burst.div_ceil(2);
+                writeln!(rules,"    meta l4proto @{id}_busy update @{name} {{ {family} saddr limit rate over {rate}/second burst {burst} packets }} counter {verdict} comment \"pressure_{family}\"").unwrap();
+            }
+            meter(&mut sets, &format!("{id}_{family}"), kind);
+            writeln!(rules,"    update @{id}_{family} {{ {family} saddr limit rate over {}/second burst {} packets }} counter {verdict} comment \"{family}\"",self.per_ip,self.burst).unwrap();
         }
-        rules.push_str("    counter return\n  }\n");
+        rules.push_str("    counter return comment \"within\"\n  }\n");
+        sets + &rules
     }
-    rules.push_str("  chain ingress_local {\n    type filter hook input priority -10; policy accept;\n    iifname \"lo\" return\n");
-    rules.push_str(&dispatch);
-    rules.push_str("  }\n}\n");
-    Ok(rules)
+}
+
+fn meter(sets: &mut String, name: &str, kind: &str) {
+    writeln!(
+        sets,
+        "  set {name} {{ type {kind}; flags dynamic,timeout; timeout 30s; size 16384; }}"
+    )
+    .unwrap();
+}
+
+pub fn render(config: &str, enforce: bool) -> Result<String, String> {
+    let mut policy: Policy = toml::from_str(config).map_err(|e| e.to_string())?;
+    if !(1..=64).contains(&policy.service.len()) {
+        return Err("configure between 1 and 64 services".into());
+    }
+    if !policy.trusted.is_disjoint(&policy.blocked) {
+        return Err("an address cannot be both trusted and blocked".into());
+    }
+    let verdict = if enforce { "drop" } else { "return" };
+    let mut rules = format!("{REMOVE}table inet portweir {{\n");
+    let mut input = String::from(
+        "  chain ingress_local {\n    type filter hook input priority -10; policy accept;\n    iifname \"lo\" return\n",
+    );
+    for (list, action, label) in [
+        (&policy.trusted, "return", "trusted"),
+        (&policy.blocked, verdict, "blocked"),
+    ] {
+        for (family, _) in FAMILIES {
+            let addresses = list
+                .iter()
+                .filter(|a| a.is_ipv4() == (family == "ip"))
+                .map(ToString::to_string)
+                .collect::<Vec<_>>();
+            if !addresses.is_empty() {
+                writeln!(
+                    input,
+                    "    {family} saddr {{ {} }} counter {action} comment \"{label}\"",
+                    addresses.join(", ")
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    // A goto ends dispatch, so a service cannot consume the fallback budget too.
+    policy.service.sort_by_key(|s| s.all);
+    let mut seen = BTreeSet::new();
+    for s in policy.service {
+        let (id, selector) = s.binding()?;
+        if !seen.insert(id.clone()) {
+            return Err(format!("duplicate service {id}"));
+        }
+        if s.protocol == Protocol::Echo {
+            writeln!(
+                input,
+                "    icmp type echo-request goto {id}\n    icmpv6 type echo-request goto {id}"
+            )
+            .unwrap();
+        } else {
+            writeln!(input, "    {selector} goto {id}").unwrap();
+        }
+        rules.push_str(&s.chain(&id, verdict));
+    }
+    Ok(rules + &input + "  }\n}\n")
 }
 
 #[cfg(test)]

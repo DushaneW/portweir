@@ -1,0 +1,49 @@
+# Minecraft Java and Bedrock
+[[service]]
+protocol = "tcp"
+port = 25565
+per_ip = 8
+burst = 16
+total = 500
+total_burst = 1000
+adaptive = true
+connections = 40
+
+[[service]]
+protocol = "udp"
+port = 19132
+per_ip = 300
+burst = 600
+total = 20000
+total_burst = 40000
+adaptive = true
+
+# FiveM
+[[service]]
+protocol = "tcp"
+port = 30120
+per_ip = 25
+burst = 50
+total = 1000
+total_burst = 2000
+adaptive = true
+connections = 120
+
+[[service]]
+protocol = "udp"
+port = 30120
+per_ip = 500
+burst = 1000
+total = 30000
+total_burst = 60000
+adaptive = true
+
+# CS2
+[[service]]
+protocol = "udp"
+port = 27015
+per_ip = 300
+burst = 600
+total = 25000
+total_burst = 50000
+adaptive = true

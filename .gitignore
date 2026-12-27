@@ -1,3 +1,11 @@
 /target/
 *.nft
 .env
+__pycache__/
+/xdp/*.o
+/xdp/portweir-xdp
+host.toml
+!examples/host.toml
+*.pem
+*.db
+discord

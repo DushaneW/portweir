@@ -15,3 +15,11 @@ jobs:
       - run: cargo build --locked
       - run: sudo apt-get update && sudo apt-get install -y nftables
       - run: sudo sh tests/netns.sh
+      - run: sudo sh tests/profiles.sh
+      - run: sudo sh tests/panel.sh
+      - run: sudo apt-get install -y clang libbpf-dev libelf-dev nginx
+      - run: make -C xdp
+      - run: sudo sh tests/http.sh
+      - run: node --check monitor/app.js
+      - run: cargo build --release --locked
+      - run: DESTDIR="$RUNNER_TEMP/stage" sh deploy/install.sh

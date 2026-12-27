@@ -1,0 +1,22 @@
+[Unit]
+Description=Optional Portweir Discord alerts
+After=portweir-panel.service network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=discord:/etc/portweir/discord
+Environment=ALERT_PPS=100
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/portweir/alerts.py
+Restart=on-failure
+RestartSec=30
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

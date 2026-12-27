@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portweir · Host traffic</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+<header><strong>Portweir</strong><span>Host traffic</span><output id="mode">Connecting</output></header>
+<main>
+<section>
+<div>Matched / s<b id="matched">—</b></div>
+<div>Over limit / s<b id="excess">—</b></div>
+<div>Dropped since apply<b id="dropped">—</b></div>
+</section>
+<figure>
+<figcaption><span>Matched</span><span>Over limit</span><small id="range"></small></figcaption>
+<svg viewBox="0 0 900 155" preserveAspectRatio="none" role="img" aria-label="Recent matched and over-limit packets per second">
+<path d="M0 5H900 M0 75H900 M0 145H900"/>
+<polyline id="traffic"/><polyline id="over"/>
+</svg>
+</figure>
+<h2>Firewall counters <small id="stamp"></small></h2>
+<table><thead><tr><th>Rule</th><th>Matched</th><th>Over limit</th><th>Dropped</th></tr></thead><tbody></tbody></table>
+<footer>Local input · nftables <a href="/api/status">JSON</a> <a href="/metrics">Prometheus</a></footer>
+</main>
+</html>

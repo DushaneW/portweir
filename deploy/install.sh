@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+bin=${1:-target/release/portweir}
+root=${DESTDIR:-}
+if [ -z "$root" ]; then
+    test "$(id -u)" = 0
+    test -x /usr/sbin/nft
+    /usr/bin/python3 -c 'import sqlite3'
+    getent group portweir >/dev/null || groupadd --system portweir
+    id portweir >/dev/null 2>&1 || useradd --system -g portweir -M -s /usr/sbin/nologin portweir
+fi
+install -Dm755 "$bin" "$root/usr/local/bin/portweir"
+install -d -m755 "$root/usr/local/lib/portweir" "$root/etc/systemd/system"
+install -m644 monitor/*.py monitor/*.html monitor/*.js monitor/*.css "$root/usr/local/lib/portweir/"
+install -m644 deploy/*.service "$root/etc/systemd/system/"
+install -d -m750 "$root/etc/portweir"
+if [ ! -e "$root/etc/portweir/host.toml" ]; then
+    install -m640 examples/all.toml "$root/etc/portweir/host.toml"
+fi
+if [ ! -e "$root/etc/portweir/mode" ]; then
+    printf 'FLAGS=\n' > "$root/etc/portweir/mode"
+fi
+if [ -z "$root" ]; then
+    systemctl daemon-reload
+    printf 'Review /etc/portweir/host.toml before starting Portweir.\n'
+fi

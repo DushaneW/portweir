@@ -1,0 +1,29 @@
+* { box-sizing: border-box }
+body { margin: auto; max-width: 1030px; padding: 0 4%; background: #101316; color: #b7c1c6; font: 15px system-ui, sans-serif }
+header, section, figcaption, h2, footer { display: flex; align-items: center; gap: 20px }
+header { padding: 24px 0; border-bottom: 1px solid #34383b }
+strong, b, h2 { color: #f1f3f5; font-weight: 550 }
+strong { font-size: 21px; letter-spacing: -.7px }
+output, small { margin-left: auto }
+output, a, figcaption span:first-child { color: #80dbc2 }
+output { text-transform: uppercase; letter-spacing: 1px }
+section { margin: 34px 0; justify-content: space-between }
+b { display: block; font-size: clamp(20px,4vw,36px); font-weight: 450; margin-top: 6px }
+figure { margin: 0; padding: 18px; background: #161a1e; border: 1px solid #2b3338; border-radius: 6px }
+svg { width: 100%; height: 160px; margin-top: 14px; fill: none; stroke: #30383f }
+polyline { stroke: #80dbc2; stroke-width: 2; vector-effect: non-scaling-stroke }
+#over { stroke: #ffaf73 }
+figcaption span:nth-child(2), td.alert { color: #ffaf73 }
+h2 { font-size: 18px; margin: 36px 0 10px }
+small, th { font-weight: 400; color: #9daab3 }
+table { width: 100%; border-collapse: collapse }
+td, th { text-align: right; padding: 12px 0; border-bottom: 1px solid #2a3036 }
+td:first-child, th:first-child { text-align: left }
+td, b, small, output { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums }
+footer { margin: 32px 0; font-size: 13px }
+@media(max-width: 580px) {
+  body { font-size: 12px }
+  section, figcaption, header, footer { gap: 8px }
+  header span { display: none }
+  small { font-size: 11px }
+}

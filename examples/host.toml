@@ -1,0 +1,30 @@
+# Add exact administrator IPs before applying to a remote server.
+trusted = []
+blocked = []
+
+[[service]]
+protocol = "tcp"
+all = true
+per_ip = 40
+burst = 80
+total = 5000
+total_burst = 10000
+adaptive = true
+
+[[service]]
+protocol = "udp"
+all = true
+per_ip = 1500
+burst = 3000
+total = 50000
+total_burst = 100000
+adaptive = true
+
+[[service]]
+protocol = "echo"
+all = true
+per_ip = 5
+burst = 10
+total = 200
+total_burst = 400
+adaptive = true
