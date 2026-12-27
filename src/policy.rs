@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::net::IpAddr;
+use std::num::NonZeroU32;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +28,14 @@ struct Service {
     #[serde(default)]
     adaptive: bool,
     connections: Option<u32>,
+    bandwidth: Option<Bandwidth>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Bandwidth {
+    bytes_per_second: NonZeroU32,
+    burst_bytes: NonZeroU32,
 }
 
 #[derive(Deserialize, PartialEq, Clone, Copy)]
@@ -76,6 +85,9 @@ impl Service {
         if self.protocol == Protocol::Tcp {
             selector.push_str(" tcp flags & (fin | syn | rst | ack) == syn");
         }
+        if self.bandwidth.is_some() && self.protocol != Protocol::Udp {
+            return Err(format!("{id}: bandwidth is supported only for UDP"));
+        }
         Ok((id, selector))
     }
 
@@ -89,7 +101,13 @@ impl Service {
             )
             .unwrap();
             let threshold = self.total - self.total / 5;
-            writeln!(rules,"    limit rate over {threshold}/second burst {} packets update @{id}_busy {{ meta l4proto }}", self.total_burst).unwrap();
+            writeln!(
+                rules,
+                "    limit rate over {threshold}/second burst {} packets \
+                 update @{id}_busy {{ meta l4proto }}",
+                self.total_burst
+            )
+            .unwrap();
         }
         writeln!(
             rules,
@@ -98,6 +116,16 @@ impl Service {
         )
         .unwrap();
 
+        if let Some(budget) = &self.bandwidth {
+            writeln!(
+                rules,
+                "    limit rate over {} bytes/second burst {} bytes \
+                 counter {verdict} comment \"bandwidth\"",
+                budget.bytes_per_second, budget.burst_bytes
+            )
+            .unwrap();
+        }
+
         for (family, kind) in FAMILIES {
             if let Some(max) = self.connections {
                 writeln!(
@@ -105,17 +133,34 @@ impl Service {
                     "  set {id}_{family}_conn {{ type {kind}; flags dynamic; size 16384; }}"
                 )
                 .unwrap();
-                writeln!(rules,"    add @{id}_{family}_conn {{ {family} saddr ct count over {max} }} counter {verdict} comment \"connections_{family}\"").unwrap();
+                writeln!(
+                    rules,
+                    "    add @{id}_{family}_conn {{ {family} saddr ct count over {max} }} \
+                     counter {verdict} comment \"connections_{family}\""
+                )
+                .unwrap();
             }
             if self.adaptive {
                 let name = format!("{id}_{family}_tight");
                 meter(&mut sets, &name, kind);
                 let rate = self.per_ip.div_ceil(2);
                 let burst = self.burst.div_ceil(2);
-                writeln!(rules,"    meta l4proto @{id}_busy update @{name} {{ {family} saddr limit rate over {rate}/second burst {burst} packets }} counter {verdict} comment \"pressure_{family}\"").unwrap();
+                writeln!(
+                    rules,
+                    "    meta l4proto @{id}_busy update @{name} {{ {family} saddr \
+                     limit rate over {rate}/second burst {burst} packets }} \
+                     counter {verdict} comment \"pressure_{family}\""
+                )
+                .unwrap();
             }
             meter(&mut sets, &format!("{id}_{family}"), kind);
-            writeln!(rules,"    update @{id}_{family} {{ {family} saddr limit rate over {}/second burst {} packets }} counter {verdict} comment \"{family}\"",self.per_ip,self.burst).unwrap();
+            writeln!(
+                rules,
+                "    update @{id}_{family} {{ {family} saddr limit rate over {}/second \
+                 burst {} packets }} counter {verdict} comment \"{family}\"",
+                self.per_ip, self.burst
+            )
+            .unwrap();
         }
         rules.push_str("    counter return comment \"within\"\n  }\n");
         sets + &rules
@@ -193,6 +238,25 @@ mod tests {
     use super::*;
 
     const GAME: &str = include_str!("../examples/game.toml");
+
+    #[test]
+    fn bandwidth_requires_a_complete_positive_udp_budget() {
+        let config =
+            format!("{GAME}\nbandwidth = {{ bytes_per_second = 4096, burst_bytes = 2048 }}");
+        assert!(
+            render(&config, true)
+                .unwrap()
+                .contains("4096 bytes/second burst 2048 bytes")
+        );
+        for invalid in [
+            config.replace("udp", "tcp"),
+            config.replace("4096", "0"),
+            config.replace("2048", "0"),
+            config.replace(", burst_bytes = 2048", ""),
+        ] {
+            assert!(render(&invalid, true).is_err());
+        }
+    }
 
     #[test]
     fn rejects_invalid_budgets_and_ports() {

@@ -12,6 +12,7 @@ connections = 40
 [[service]]
 protocol = "udp"
 port = 19132
+bandwidth = { bytes_per_second = 12000000, burst_bytes = 3000000 }
 per_ip = 300
 burst = 600
 total = 20000
@@ -32,6 +33,7 @@ connections = 120
 [[service]]
 protocol = "udp"
 port = 30120
+bandwidth = { bytes_per_second = 20000000, burst_bytes = 5000000 }
 per_ip = 500
 burst = 1000
 total = 30000
@@ -42,6 +44,7 @@ adaptive = true
 [[service]]
 protocol = "udp"
 port = 27015
+bandwidth = { bytes_per_second = 16000000, burst_bytes = 4000000 }
 per_ip = 300
 burst = 600
 total = 25000

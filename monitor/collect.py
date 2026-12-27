@@ -30,7 +30,9 @@ def snapshot(document):
         name = rule["chain"]
         if not re.fullmatch(r"[a-z0-9_]+", name + label):
             continue
-        row = services.setdefault(name, {"matched": 0, "excess": 0, "dropped": 0})
+        row = services.setdefault(
+            name, {"matched": 0, "excess": 0, "dropped": 0, "reasons": {}}
+        )
         packets = next(
             (e["counter"]["packets"] for e in rule["expr"] if "counter" in e), None
         )
@@ -39,6 +41,9 @@ def snapshot(document):
         row["matched"] += packets
         if label not in ("within", "trusted"):
             row["excess"] += packets
+            if packets:
+                reasons = row["reasons"]
+                reasons[label] = reasons.get(label, 0) + packets
         if any("drop" in e for e in rule["expr"]):
             enforce = True
             row["dropped"] += packets

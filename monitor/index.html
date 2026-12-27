@@ -1,26 +1,89 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Portweir · Host traffic</title>
-<link rel="stylesheet" href="/style.css">
-<script src="/app.js" defer></script>
-<header><strong>Portweir</strong><span>Host traffic</span><output id="mode">Connecting</output></header>
-<main>
-<section>
-<div>Matched / s<b id="matched">—</b></div>
-<div>Over limit / s<b id="excess">—</b></div>
-<div>Dropped since apply<b id="dropped">—</b></div>
-</section>
-<figure>
-<figcaption><span>Matched</span><span>Over limit</span><small id="range"></small></figcaption>
-<svg viewBox="0 0 900 155" preserveAspectRatio="none" role="img" aria-label="Recent matched and over-limit packets per second">
-<path d="M0 5H900 M0 75H900 M0 145H900"/>
-<path id="traffic"/><path id="over"/>
-</svg>
-</figure>
-<h2>Firewall counters <small id="stamp"></small></h2>
-<table><thead><tr><th>Rule</th><th>Matched</th><th>Over limit</th><th>Dropped</th></tr></thead><tbody></tbody></table>
-<footer>Local input · nftables <a href="/api/status">JSON</a> <a href="/metrics">Prometheus</a></footer>
-</main>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portweir — Packet monitor</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+        <path d="M1 3h19a11 11 0 0 1 0 22h-6v-5h6a6 6 0 0 0 0-12H1z"/>
+        <path d="M1 11h19a3 3 0 0 1 0 6h-9v12H6V17H1z"/>
+      </svg>
+      <strong>Portweir</strong>
+      <span class="source">nftables &nbsp; / &nbsp; local input</span>
+      <span id="demo" hidden>Sample data</span>
+      <output id="mode">Connecting</output>
+      <time id="stamp"></time>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="row heading">
+      <h1 id="scope">All services</h1>
+      <button id="reset" hidden>Clear selection ×</button>
+      <div id="period" class="tabs" role="group" aria-label="Time range">
+        <button data-value="5" aria-pressed="false">5 min</button>
+        <button data-value="15" aria-pressed="true">15 min</button>
+      </div>
+      <button id="pause" aria-pressed="false">Pause</button>
+    </div>
+
+    <div class="overview">
+      <figure>
+        <figcaption class="row">
+          <span class="key">Within limit <b id="matched">—</b></span>
+          <span class="key red">Over limit <b id="excess">—</b></span>
+          <span id="readout">packets / s</span>
+        </figcaption>
+        <div class="plot">
+          <div class="axis" id="scale"></div>
+          <svg id="chart" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img"
+               aria-label="Matched and over-limit packets per second">
+            <path class="grid" d="M0 0H1000M0 55H1000M0 110H1000M0 165H1000M0 220H1000"/>
+            <path id="traffic"/><path id="over"/>
+            <path id="cursor"/>
+          </svg>
+        </div>
+        <div id="times"></div>
+      </figure>
+
+      <aside>
+        <div class="row"><h2>Limit hits</h2><small>Since apply</small></div>
+        <div class="row total"><b id="count">—</b><span id="share"></span></div>
+        <div id="reasons"></div>
+        <div class="row verdict"><span>Packets dropped</span><b id="dropped">—</b></div>
+      </aside>
+    </div>
+
+    <section>
+      <div class="row tools">
+        <h2>Services</h2>
+        <div id="protocol" class="tabs" role="group" aria-label="Filter by protocol">
+          <button data-value="all" aria-pressed="true">All</button>
+          <button data-value="tcp" aria-pressed="false">TCP</button>
+          <button data-value="udp" aria-pressed="false">UDP</button>
+        </div>
+        <input id="search" type="search" aria-label="Filter by port" placeholder="Find port" inputmode="numeric">
+      </div>
+      <table>
+        <thead><tr>
+          <th>Protocol / port</th><th id="window">Last 15 min</th>
+          <th>Matched</th><th>Over limit</th><th>Over %</th><th>Top reason</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="empty" hidden>No matching services</p>
+    </section>
+
+    <footer class="row">
+      <span id="hint">Select a service to inspect its packet history.</span>
+      <nav><a href="/api/status">JSON</a><a href="/metrics">Prometheus</a></nav>
+    </footer>
+  </main>
+</body>
 </html>

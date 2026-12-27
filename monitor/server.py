@@ -34,6 +34,10 @@ def metrics(current):
         yield f"# TYPE {name} counter"
         for service, row in current["services"].items():
             yield f'{name}{{service="{service}"}} {row[field]}'
+    yield "# TYPE portweir_limit_packets_total counter"
+    for service, row in current["services"].items():
+        for reason, count in row.get("reasons", {}).items():
+            yield f'portweir_limit_packets_total{{service="{service}",reason="{reason}"}} {count}'
 
 
 class Handler(BaseHTTPRequestHandler):

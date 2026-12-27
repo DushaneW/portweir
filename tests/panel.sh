@@ -21,6 +21,7 @@ sleep 1
 url=http://127.0.0.1:9187
 curl -fsS "$url/api/status" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["dropped"]==5 and s["matched"]==11'
 curl -fsS "$url/metrics" | grep 'portweir_dropped_packets_total{service="udp_9999"} 4'
+curl -fsS "$url/metrics" | grep 'portweir_limit_packets_total{service="udp_9999",reason="total"} 2'
 curl -fsS "$url/" | grep -q 'Portweir'
 curl -fsS "$url/api/history" | grep -q 'enforce'
 curl -fsS "$url/app.js" | grep -q 'refresh'

@@ -1,57 +1,271 @@
+"use strict";
+
 const el = id => document.getElementById(id);
-const format = new Intl.NumberFormat("en", {maximumFractionDigits: 1});
-const clock = t => new Date(t * 1000).toLocaleTimeString();
+const fmt = new Intl.NumberFormat("en", {maximumFractionDigits: 1});
+const format = value => value == null ? "—" : fmt.format(value);
+const clock = seconds => new Date(seconds * 1000).toISOString().slice(11, 19);
+const ns = "http://www.w3.org/2000/svg";
 
-function chart(samples) {
-  const peak = Math.max(1, ...samples.map(s => s.matched_pps));
-  const start = samples[0].time;
-  const end = samples.at(-1).time;
+let samples = [];
+let series = [];
+let minutes = 15;
+let protocol = "all";
+let selection = null;
+let paused = false;
+let timer;
+
+function nameOf(key) {
+  if (!key) return "All services";
+  if (key === "ingress_local") return "Address lists";
+  if (key === "echo_all") return "ICMP echo";
+  const [kind, port] = key.split("_");
+  return kind.toUpperCase() + " " + (port === "all" ? "fallback" : port);
+}
+
+function span(value) {
+  const node = document.createElement("span");
+  node.textContent = value;
+  return node;
+}
+
+function percent(row) {
+  return row.matched ? (100 * row.excess / row.matched).toFixed(2) + "%" : "—";
+}
+
+function reasons(rows) {
+  const totals = new Map();
+  for (const row of rows) {
+    for (const [label, count] of Object.entries(row.reasons || {})) {
+      const key = label.replace(/_ip6?$/, "");
+      const name = {
+        pressure: "Adaptive", connections: "Connections", ip: "Per address",
+        ip6: "Per address", total: "Service rate", blocked: "Blocklist", bandwidth: "Byte rate"
+      }[key] || key;
+      totals.set(name, (totals.get(name) || 0) + count);
+    }
+  }
+  return [...totals].sort((a, b) => b[1] - a[1]);
+}
+
+function breakdown(latest) {
+  const row = selection ? latest.services[selection] : latest;
+  const rows = selection ? [row] : Object.values(latest.services);
+  el("count").textContent = format(row.excess);
+  el("share").textContent = row.matched ? percent(row) + " of matched" : "";
+  el("dropped").textContent = format(row.dropped);
+  const list = el("reasons");
+  list.replaceChildren();
+  const totals = reasons(rows);
+  if (!totals.length) list.textContent = "No recorded limit hits";
+  for (const [label, count] of totals) {
+    const item = document.createElement("div");
+    item.className = "reason";
+    const bar = document.createElementNS(ns, "svg");
+    const rect = document.createElementNS(ns, "rect");
+    rect.setAttribute("height", "100%");
+    rect.setAttribute("width", (100 * count / totals[0][1]) + "%");
+    bar.append(rect);
+    item.append(span(label), bar, span(format(count)));
+    list.append(item);
+  }
+}
+
+// Counters reset on apply. Keep gaps instead of connecting different tables.
+function rates(data, key) {
+  if (!key) return data;
+  return data.map((sample, index) => {
+    const prev = data[index - 1];
+    const a = prev?.services[key];
+    const b = sample.services[key];
+    const point = {time: sample.time, matched_pps: null, excess_pps: null};
+    if (!a || !b || sample.matched_pps == null || prev.generation !== sample.generation) return point;
+    const dt = sample.time - prev.time;
+    if (dt <= 0 || dt > 20 || b.matched < a.matched || b.excess < a.excess) return point;
+    point.matched_pps = (b.matched - a.matched) / dt;
+    point.excess_pps = (b.excess - a.excess) / dt;
+    return point;
+  });
+}
+
+function readPoint(point, inspect = false) {
+  const within = point.matched_pps == null || point.excess_pps == null
+    ? null : Math.max(0, point.matched_pps - point.excess_pps);
+  el("matched").textContent = format(within);
+  el("excess").textContent = format(point.excess_pps);
+  el("readout").textContent = inspect ? clock(point.time) + " UTC" : "packets / s";
+  el("cursor").setAttribute("d", inspect ? "M" + point.x + ",0v220" : "");
+}
+
+function drawChart(data) {
+  const end = data.at(-1).time;
+  const start = end - minutes * 60;
+  const x = t => (t - start) * 1000 / (end - start);
+  series = rates(data, selection).filter(s => s.time >= start).map(s => ({...s, x: x(s.time)}));
+  const peak = Math.max(4, ...series.map(s => s.matched_pps));
+  const step = 10 ** Math.floor(Math.log10(peak)) / 2;
+  const top = step * Math.ceil(peak / step);
+  const ticks = [0, 1, 2, 3, 4];
+  el("scale").replaceChildren(...ticks.map(i => span(format((4 - i) * top / 4))));
+  el("times").replaceChildren(...ticks.map(i => span(clock(start + (end - start) * i / 4))));
+  const width = 1000 * 5 / (end - start) * 0.84;
   for (const [id, key] of [["traffic", "matched_pps"], ["over", "excess_pps"]]) {
-    const points = samples.map((s, i) => {
-      if (s[key] == null) return "";
-      const command = samples[i - 1]?.[key] == null ? "M" : "L";
-      const x = 900 * (s.time - start) / Math.max(1, end - start);
-      const y = 145 - 140 * s[key] / peak;
-      return command + x + " " + y;
+    const bars = series.map(s => {
+      if (!s[key]) return "";
+      const h = s[key] * 220 / top;
+      return "M" + (s.x - width) + ",220v-" + h + "h" + width + "v" + h + "Z";
     });
-    el(id).setAttribute("d", points.join(" "));
+    el(id).setAttribute("d", bars.join(""));
   }
-  el("range").textContent = clock(start) + " – " + clock(end);
+  readPoint(series.at(-1));
 }
 
-async function refresh() {
-  try {
-    const response = await fetch("/api/history", {signal: AbortSignal.timeout(4000)});
-    if (!response.ok) throw Error("offline");
-    const samples = await response.json();
-    const latest = samples.at(-1);
-    el("mode").textContent = latest.mode;
-    el("stamp").textContent = clock(latest.time);
-    for (const field of ["matched", "excess"]) {
-      const rate = latest[field + "_pps"];
-      el(field).textContent = rate == null ? "—" : format.format(rate);
+function spark(data, key) {
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 180 28");
+  svg.setAttribute("preserveAspectRatio", "none");
+  const path = document.createElementNS(ns, "path");
+  const points = rates(data, key);
+  const max = Math.max(1, ...points.map(p => p.matched_pps));
+  const start = points.at(-1).time - minutes * 60;
+  let command = "M";
+  let d = "";
+  for (const p of points) {
+    if (p.time < start) continue;
+    if (p.matched_pps == null) {
+      command = "M";
+      continue;
     }
-    el("dropped").textContent = format.format(latest.dropped);
-    chart(samples);
-    const body = document.querySelector("tbody");
-    body.replaceChildren();
-    for (const [name, row] of Object.entries(latest.services)) {
-      const tr = body.insertRow();
-      tr.insertCell().textContent = name.replace("_", " ");
-      for (const field of ["matched", "excess", "dropped"]) {
-        const td = tr.insertCell();
-        td.textContent = format.format(row[field]);
-        if (field === "excess" && row[field]) td.className = "alert";
-      }
-    }
-  } catch {
-    el("mode").textContent = "Offline";
-    el("stamp").textContent = "Data unavailable";
-    document.querySelector("tbody").replaceChildren();
-    for (const id of ["matched", "excess", "dropped"]) el(id).textContent = "—";
-    for (const id of ["traffic", "over"]) el(id).removeAttribute("d");
-    el("range").textContent = "";
+    const x = 180 * (p.time - start) / (minutes * 60);
+    d += command + x + "," + (26 - 24 * p.matched_pps / max);
+    command = "L";
   }
-  setTimeout(refresh, 5000);
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
 }
-refresh();
+
+function inspect(key) {
+  selection = selection === key ? null : key;
+  update();
+}
+
+function drawServices(data) {
+  const body = document.querySelector("tbody");
+  const focused = document.activeElement?.dataset.service;
+  const query = el("search").value.trim().toLowerCase();
+  const rows = Object.entries(data.at(-1).services).sort((a,b) => b[1].matched - a[1].matched);
+  body.replaceChildren();
+  for (const [key, row] of rows) {
+    if (protocol !== "all" && !key.startsWith(protocol + "_")) continue;
+    if (!nameOf(key).toLowerCase().includes(query)) continue;
+    const tr = body.insertRow();
+    const button = document.createElement("button");
+    button.dataset.service = key;
+    button.setAttribute("aria-pressed", String(key === selection));
+    const [kind, port] = nameOf(key).split(" ");
+    button.append(span(kind), port);
+    if (key === "ingress_local") button.textContent = nameOf(key);
+    tr.insertCell().append(button);
+    if (focused === key) button.focus({preventScroll: true});
+    tr.classList.toggle("selected", key === selection);
+    tr.addEventListener("click", () => inspect(key));
+    tr.insertCell().append(spark(data, key));
+    tr.insertCell().textContent = format(row.matched);
+    tr.insertCell().textContent = format(row.excess);
+    tr.insertCell().textContent = percent(row);
+    tr.insertCell().textContent = reasons([row])[0]?.[0] || "—";
+  }
+  el("empty").hidden = body.rows.length > 0;
+}
+
+function update() {
+  if (!samples.length) return;
+  const latest = samples.at(-1);
+  if (!latest.services[selection]) selection = null;
+  el("scope").textContent = nameOf(selection);
+  el("reset").hidden = !selection;
+  el("mode").textContent = paused ? "Paused" : latest.mode === "enforce" ? "Enforcing" : "Observing";
+  el("mode").dataset.state = latest.mode;
+  el("stamp").textContent = clock(latest.time) + " UTC";
+  el("window").textContent = "Last " + minutes + " min";
+  const data = samples.filter(s => s.time >= latest.time - minutes * 60 - 20);
+  drawChart(data);
+  breakdown(latest);
+  drawServices(data);
+}
+
+function controls(id, onChange) {
+  const buttons = el(id).querySelectorAll("button");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
+      onChange(button.dataset.value);
+      update();
+    });
+  }
+}
+
+controls("period", value => { minutes = Number(value); });
+controls("protocol", value => { protocol = value; selection = null; });
+el("reset").onclick = () => inspect(null);
+el("search").oninput = () => { selection = null; update(); };
+el("chart").onpointermove = event => {
+  if (!series.length) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * 1000 / rect.width;
+  const nearest = series.reduce((a,b) => Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b);
+  if (Math.abs(nearest.x - x) < 12) readPoint(nearest, true);
+  else readPoint(series.at(-1));
+};
+el("chart").onpointerleave = () => { if (series.length) readPoint(series.at(-1)); };
+
+let request;
+async function refresh() {
+  request = new AbortController();
+  const controller = request;
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch("/api/history", {signal: controller.signal});
+    if (!response.ok) throw Error("offline");
+    const data = await response.json();
+    if (controller !== request || paused) return;
+    samples = data;
+    update();
+  } catch {
+    if (controller !== request || paused) return;
+    samples = [];
+    series = [];
+    el("mode").textContent = "Offline";
+    el("mode").dataset.state = "offline";
+    el("stamp").textContent = "";
+    document.querySelector("tbody").replaceChildren();
+    for (const id of ["matched", "excess", "count", "dropped"]) el(id).textContent = "—";
+    for (const id of ["traffic","over","cursor"]) el(id).removeAttribute("d");
+    for (const id of ["scale","times","share","reasons"]) el(id).replaceChildren();
+    el("readout").textContent = "No data";
+  } finally {
+    clearTimeout(timeout);
+    if (!paused && controller === request) timer = setTimeout(refresh, 5000);
+  }
+}
+
+el("pause").onclick = () => {
+  paused = !paused;
+  el("pause").setAttribute("aria-pressed", String(paused));
+  el("pause").textContent = paused ? "Resume" : "Pause";
+  clearTimeout(timer);
+  request?.abort();
+  update();
+  if (!paused) refresh();
+};
+
+if (location.protocol === "file:") {
+  el("demo").hidden = false;
+  el("pause").hidden = true;
+  document.querySelector("nav").hidden = true;
+  const script = document.createElement("script");
+  script.src = "sample.js";
+  document.head.append(script);
+} else {
+  refresh();
+}
