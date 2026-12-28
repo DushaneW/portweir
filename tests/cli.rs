@@ -76,6 +76,20 @@ fn offline_summary_follows_dispatch_order() {
 }
 
 #[test]
+fn single_service_summary_has_a_stable_count_header() {
+    let output = Command::new(env!("CARGO_BIN_EXE_portweir"))
+        .args(["summary", "examples/cs2.toml"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(
+        output
+            .stdout
+            .starts_with(b"Rules: 1 | Trusted: 0 | Blocked: 0\n")
+    );
+}
+
+#[test]
 fn summary_rejects_enforcement_flag() {
     let result = Command::new(env!("CARGO_BIN_EXE_portweir"))
         .args(["summary", "examples/api.toml", "--enforce"])

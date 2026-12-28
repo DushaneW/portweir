@@ -198,7 +198,7 @@ fn parse(config: &str) -> Result<Policy, String> {
 pub fn summary(config: &str) -> Result<String, String> {
     let policy = parse(config)?;
     let mut output = format!(
-        "{} rules | {} trusted | {} blocked\n\n",
+        "Rules: {} | Trusted: {} | Blocked: {}\n\n",
         policy.service.len(),
         policy.trusted.len(),
         policy.blocked.len()
