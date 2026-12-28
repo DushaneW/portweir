@@ -11,6 +11,29 @@ fn render(path: &str, extra: &[&str]) -> String {
 }
 
 #[test]
+fn all_profiles_render_in_both_modes_with_identical_rule_order() {
+    let mut count = 0;
+    for entry in std::fs::read_dir("examples").unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "toml") {
+            continue;
+        }
+        let file = path.to_str().unwrap();
+        let observe = render(file, &[]);
+        let enforce = render(file, &["--enforce"]);
+        assert!(!observe.contains(" drop "), "{file}");
+        assert!(enforce.contains("counter drop"), "{file}");
+        assert_eq!(
+            observe,
+            enforce.replace("counter drop", "counter return"),
+            "{file}"
+        );
+        count += 1;
+    }
+    assert!(count >= 10);
+}
+
+#[test]
 fn observe_is_default() {
     let rules = render("examples/web.toml", &[]);
     assert!(!rules.contains("drop"));

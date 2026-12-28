@@ -41,10 +41,16 @@ capacity certification is implied.
 
 ## Verification
 
+Run the profile checks with Python 3.11+ for the standard TOML parser.
+The CLI suite compares every profile in observe and enforce mode. The
+documentation tests compare both guides, the CS2 example and game budgets.
+Use Node.js 20+ for the limit history and CSV tests.
+
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+node --test tests/events.test.js
 cargo build --locked
 python3 -m unittest discover -s tests
 sudo sh tests/netns.sh

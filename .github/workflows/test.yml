@@ -24,5 +24,6 @@ jobs:
       - run: sudo sh tests/http.sh
       - run: node --check monitor/app.js
       - run: node --check monitor/sample.js
+      - run: node --test tests/events.test.js
       - run: cargo build --release --locked
       - run: DESTDIR="$RUNNER_TEMP/stage" sh deploy/install.sh

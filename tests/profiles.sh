@@ -7,6 +7,11 @@ ip link set testlo up
 for file in examples/*.toml; do "$bin" check "$file" --enforce; done
 file=$(mktemp)
 trap 'rm -f "$file"' EXIT
+for profile in examples/web.toml examples/fivem.toml examples/cs2.toml; do
+    cat "$profile" >> "$file"
+    printf '\n' >> "$file"
+done
+"$bin" check "$file" --enforce
 cat > "$file" <<'CONFIG'
 trusted = ["127.0.0.2"]
 blocked = ["127.0.0.3", "2001:db8::1"]
