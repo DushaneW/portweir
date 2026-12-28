@@ -50,9 +50,12 @@ This example uses FiveM. Change only the first line for another profile. Edit th
 profile=examples/fivem.toml
 cp -i "$profile" host.toml
 nano host.toml
+./target/release/portweir summary host.toml
 ./target/release/portweir render host.toml
 sudo ./target/release/portweir check host.toml
 ```
+
+The offline summary lists rules in dispatch order, shows packet and byte budgets and flags fallback rules. It prints address counts only. Use \`check\` for kernel validation.
 
 ### 3. Start in observe mode
 

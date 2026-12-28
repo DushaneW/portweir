@@ -175,7 +175,7 @@ fn meter(sets: &mut String, name: &str, kind: &str) {
     .unwrap();
 }
 
-pub fn render(config: &str, enforce: bool) -> Result<String, String> {
+fn parse(config: &str) -> Result<Policy, String> {
     let mut policy: Policy = toml::from_str(config).map_err(|e| e.to_string())?;
     if !(1..=64).contains(&policy.service.len()) {
         return Err("configure between 1 and 64 services".into());
@@ -183,6 +183,72 @@ pub fn render(config: &str, enforce: bool) -> Result<String, String> {
     if !policy.trusted.is_disjoint(&policy.blocked) {
         return Err("an address cannot be both trusted and blocked".into());
     }
+    // A goto ends dispatch, so specific ports must precede fallback rules.
+    policy.service.sort_by_key(|s| s.all);
+    let mut seen = BTreeSet::new();
+    for service in &policy.service {
+        let (id, _) = service.binding()?;
+        if !seen.insert(id.clone()) {
+            return Err(format!("duplicate service {id}"));
+        }
+    }
+    Ok(policy)
+}
+
+pub fn summary(config: &str) -> Result<String, String> {
+    let policy = parse(config)?;
+    let mut output = format!(
+        "{} rules | {} trusted | {} blocked\n\n",
+        policy.service.len(),
+        policy.trusted.len(),
+        policy.blocked.len()
+    );
+    output.push_str("RULE          IP PPS    IP BURST    TOTAL PPS    TOTAL BURST    OPTIONS\n");
+    for service in &policy.service {
+        let (id, _) = service.binding()?;
+        let mut options = Vec::new();
+        if service.adaptive {
+            options.push("adaptive".to_owned());
+        }
+        if let Some(max) = service.connections {
+            options.push(format!("{max} connections/IP"));
+        }
+        if let Some(b) = &service.bandwidth {
+            options.push(format!(
+                "{} B/s + {} B burst",
+                b.bytes_per_second, b.burst_bytes
+            ));
+        }
+        writeln!(
+            output,
+            "{id:<12}{:>8}{:>12}{:>13}{:>15}    {}",
+            service.per_ip,
+            service.burst,
+            service.total,
+            service.total_burst,
+            if options.is_empty() {
+                "-".to_owned()
+            } else {
+                options.join(", ")
+            }
+        )
+        .unwrap();
+    }
+    if policy
+        .service
+        .iter()
+        .any(|s| s.all && s.protocol != Protocol::Echo)
+    {
+        output.push_str("\nFallback rules also cover unlisted ports. Check management access.\n");
+    }
+    if policy.service.iter().any(|s| s.protocol == Protocol::Tcp) {
+        output.push_str("\nTCP rates count initial SYN packets, including retries.\n");
+    }
+    Ok(output)
+}
+
+pub fn render(config: &str, enforce: bool) -> Result<String, String> {
+    let policy = parse(config)?;
     let verdict = if enforce { "drop" } else { "return" };
     let mut rules = String::from(
         "create table inet portweir\ntable inet portweir {\n  chain managed_by_portweir {}\n",
@@ -211,14 +277,8 @@ pub fn render(config: &str, enforce: bool) -> Result<String, String> {
         }
     }
 
-    // A goto ends dispatch, so a service cannot consume the fallback budget too.
-    policy.service.sort_by_key(|s| s.all);
-    let mut seen = BTreeSet::new();
     for s in policy.service {
         let (id, selector) = s.binding()?;
-        if !seen.insert(id.clone()) {
-            return Err(format!("duplicate service {id}"));
-        }
         if s.protocol == Protocol::Echo {
             writeln!(
                 input,

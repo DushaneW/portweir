@@ -50,9 +50,12 @@ Przykład dotyczy FiveM. Dla innej usługi zmień pierwszą linię. Edytuj kopi�
 profile=examples/fivem.toml
 cp -i "$profile" host.toml
 nano host.toml
+./target/release/portweir summary host.toml
 ./target/release/portweir render host.toml
 sudo ./target/release/portweir check host.toml
 ```
+
+Polecenie \`summary\` działa lokalnie bez uprawnień administratora. Pokazuje kolejność reguł, limity pakietów i bajtów oraz ostrzega o regułach ogólnych. Z list adresów podaje tylko ich liczebność. Do sprawdzenia reguł w jądrze użyj \`check\`.
 
 ### 3. Uruchom obserwację
 

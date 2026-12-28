@@ -5,7 +5,8 @@ use std::fs;
 use std::io::Write;
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: portweir render|check|apply FILE [--enforce]
+const USAGE: &str = "usage: portweir summary FILE
+       portweir render|check|apply FILE [--enforce]
        portweir status|remove";
 
 const NFT: &str = "/usr/sbin/nft";
@@ -68,10 +69,16 @@ fn run(args: &[String]) -> Result<(), String> {
         [flag] if flag == "--enforce" => true,
         _ => return Err(USAGE.into()),
     };
-    if !matches!(cmd.as_str(), "render" | "check" | "apply") {
+    if !matches!(cmd.as_str(), "render" | "check" | "apply" | "summary")
+        || (cmd == "summary" && enforce)
+    {
         return Err(USAGE.into());
     }
     let config = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    if cmd == "summary" {
+        print!("{}", policy::summary(&config)?);
+        return Ok(());
+    }
     let mut rules = policy::render(&config, enforce)?;
     if cmd == "render" {
         print!("{rules}");

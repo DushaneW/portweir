@@ -37,3 +37,26 @@ fn rejects_unknown_options() {
         .unwrap();
     assert!(!result.status.success());
 }
+
+#[test]
+fn offline_summary_follows_dispatch_order() {
+    let output = Command::new(env!("CARGO_BIN_EXE_portweir"))
+        .args(["summary", "examples/all.toml"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.find("udp_27015").unwrap() < text.find("udp_all").unwrap());
+    assert!(text.contains("16000000 B/s + 4000000 B burst"));
+    assert!(text.contains("Check management access"));
+    assert!(!text.contains("create table"));
+}
+
+#[test]
+fn summary_rejects_enforcement_flag() {
+    let result = Command::new(env!("CARGO_BIN_EXE_portweir"))
+        .args(["summary", "examples/api.toml", "--enforce"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+}
