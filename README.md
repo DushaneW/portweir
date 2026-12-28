@@ -268,6 +268,10 @@ curl -fsS http://127.0.0.1:9187/api/status
 curl -fsS http://127.0.0.1:9187/metrics
 ```
 
+## Limit history
+
+Select a port or filter by protocol. **Limit history** groups consecutive samples with over-budget packets for that service. It shows UTC intervals, peak excess per second and actual drops. Use **Export CSV** to compare the visible 5 or 15 minutes with application logs. Observation records excess without dropping packets. Export runs in the browser.
+
 ## Alerts and metrics
 
 The local panel exposes Prometheus counters at `127.0.0.1:9187/metrics`. Use a collector on the same host. Compare changes in `portweir_limit_packets_total` by service and reason. A reload starts new counters.

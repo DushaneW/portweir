@@ -268,6 +268,10 @@ curl -fsS http://127.0.0.1:9187/api/status
 curl -fsS http://127.0.0.1:9187/metrics
 ```
 
+## Historia przekroczeń
+
+Kliknij port lub wybierz protokół. **Limit history** grupuje kolejne pomiary z przekroczeniami dla danej usługi. Pokazuje przedziały czasu UTC, szczytowe tempo przekroczeń i liczbę odrzuconych pakietów. Kliknij **Export CSV**, aby porównać widoczne 5 lub 15 minut z logami aplikacji. W trybie obserwacji przekroczenia są rejestrowane bez odrzucania pakietów. Plik powstaje w przeglądarce.
+
 ## Alerty i metryki
 
 Panel udostępnia liczniki Prometheusa pod `127.0.0.1:9187/metrics`. Użyj kolektora na tej samej maszynie. Porównuj przyrosty `portweir_limit_packets_total` według usługi i przyczyny. Przeładowanie reguł zeruje liczniki.

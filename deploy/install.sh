@@ -17,7 +17,7 @@ fi
 install -Dm755 "$bin" "$root/usr/local/bin/portweir"
 install -d -m755 "$root/usr/local/lib/portweir" "$root/etc/systemd/system"
 install -m644 monitor/alerts.py monitor/collect.py monitor/server.py \
-    monitor/index.html monitor/app.js monitor/style.css "$root/usr/local/lib/portweir/"
+    monitor/index.html monitor/app.js monitor/events.js monitor/style.css "$root/usr/local/lib/portweir/"
 install -m644 deploy/portweir.service deploy/portweir-collect.service \
     deploy/portweir-panel.service deploy/portweir-alerts.service "$root/etc/systemd/system/"
 install -d -m750 "$root/etc/portweir"

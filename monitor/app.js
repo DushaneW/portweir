@@ -178,6 +178,40 @@ function drawServices(data) {
   el("empty").hidden = body.rows.length > 0;
 }
 
+let visibleEvents = [];
+
+function drawEvents() {
+  const query = el("search").value.trim().toLowerCase();
+  const start = samples.at(-1).time - minutes * 60;
+  visibleEvents = limitEvents(samples, start).filter(({service}) =>
+    (!selection || service === selection) &&
+    (protocol === "all" || service.startsWith(protocol + "_")) &&
+    nameOf(service).toLowerCase().includes(query)
+  );
+  const body = el("historyRows");
+  body.replaceChildren();
+  for (const e of visibleEvents) {
+    const row = body.insertRow();
+    const cells = [clock(e.start) + " – " + clock(e.end), nameOf(e.service), e.mode,
+      format(e.excess), format(e.dropped), format(e.peak)];
+    for (const value of cells) row.insertCell().textContent = value;
+  }
+  el("eventCount").textContent = visibleEvents.length + " / " + minutes + " min";
+  el("export").disabled = !visibleEvents.length;
+  el("noEvents").hidden = visibleEvents.length > 0;
+  el("noEvents").textContent = samples.length < 2 ? "Waiting for samples" : "No recorded excess in this view";
+}
+
+el("export").onclick = () => {
+  const blob = new Blob([eventsCsv(visibleEvents)], {type: "text/csv;charset=utf-8"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  const prefix = location.protocol === "file:" ? "sample" : "portweir";
+  link.download = prefix + "-limits-" + samples.at(-1).time + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
 function update() {
   if (!samples.length) return;
   const latest = samples.at(-1);
@@ -192,6 +226,7 @@ function update() {
   drawChart(data);
   breakdown(latest);
   drawServices(data);
+  drawEvents();
 }
 
 function controls(id, onChange) {
@@ -236,6 +271,12 @@ async function refresh() {
     samples = [];
     series = [];
     el("mode").textContent = "Offline";
+    visibleEvents = [];
+    el("export").disabled = true;
+    el("historyRows").replaceChildren();
+    el("eventCount").textContent = "";
+    el("noEvents").hidden = false;
+    el("noEvents").textContent = "History unavailable";
     el("mode").dataset.state = "offline";
     el("stamp").textContent = "";
     document.querySelector("tbody").replaceChildren();

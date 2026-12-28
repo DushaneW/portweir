@@ -6,7 +6,7 @@ ip link set testlo up
 bin=${PORTWEIR_BIN:-target/debug/portweir}
 export STATE_DIRECTORY=$(mktemp -d)
 trap 'kill ${sampler:-} ${panel:-} 2>/dev/null || true; rm -rf "$STATE_DIRECTORY"' EXIT
-install -m644 monitor/collect.py monitor/server.py monitor/index.html monitor/style.css monitor/app.js "$STATE_DIRECTORY/"
+install -m644 monitor/collect.py monitor/server.py monitor/index.html monitor/style.css monitor/app.js monitor/events.js "$STATE_DIRECTORY/"
 "$bin" apply tests/limits.toml --enforce
 python3 tests/traffic.py enforce
 chmod 750 "$STATE_DIRECTORY"
@@ -25,6 +25,7 @@ curl -fsS "$url/metrics" | grep 'portweir_limit_packets_total{service="udp_9999"
 curl -fsS "$url/" | grep -q 'Portweir'
 curl -fsS "$url/api/history" | grep -q 'enforce'
 curl -fsS "$url/app.js" | grep -q 'refresh'
+curl -fsS "$url/events.js" | grep -q 'limitEvents'
 curl -fsS "$url/style.css" | grep -q '#traffic'
 kill "$sampler"
 wait "$sampler" 2>/dev/null || true

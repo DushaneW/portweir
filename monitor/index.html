@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Portweir — Packet monitor</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="events.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -78,6 +79,24 @@
         <tbody></tbody>
       </table>
       <p id="empty" hidden>No matching services</p>
+    </section>
+
+    <section id="events">
+      <div class="row tools">
+        <h2>Limit history</h2>
+        <small id="eventCount"></small>
+        <button id="export" disabled>Export CSV</button>
+      </div>
+      <div class="event-scroll">
+        <table>
+          <thead><tr>
+            <th>Interval · UTC</th><th>Rule</th><th>Mode</th>
+            <th>Over limit</th><th>Dropped</th><th>Peak excess / s</th>
+          </tr></thead>
+          <tbody id="historyRows"></tbody>
+        </table>
+      </div>
+      <p id="noEvents">Waiting for samples</p>
     </section>
 
     <footer class="row">

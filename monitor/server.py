@@ -13,6 +13,7 @@ STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/portweir"))
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
+    "/events.js": ("events.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
 }
 

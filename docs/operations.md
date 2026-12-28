@@ -49,6 +49,13 @@ the packet rates at a given UTC time. Blue represents traffic within budget
 and red marks excess traffic. Their sum is the matched rate. The chart
 tracks nftables only. Pausing the display leaves the rules and sampler running.
 
+Limit history groups consecutive samples with new excess packets on the same
+rule. Timestamps are UTC and represent sampling boundaries. Gaps, counter resets
+and mode changes break the series. A recorded excess alone does not establish
+an attack. The peak is the highest interval average in packets per second.
+Export CSV downloads the filtered intervals locally, including their mode and
+actual drops. Only complete intervals in the selected window are included.
+
 Filter the table by protocol or search by port. Each miniature chart has
 its own scale. The table counts and the limit breakdown cover the period
 since the last apply, regardless of the time window. The percentage column
