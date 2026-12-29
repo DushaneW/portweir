@@ -56,7 +56,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Host") not in ("127.0.0.1:9187", "localhost:9187"):
             return self.send_error(403)
-        if self.path in ASSETS:
+        status = 200
+        if self.path == "/healthz":
+            mime = "application/json"
+            try:
+                latest = history(1)[0]
+                body = json.dumps(
+                    {"ready": True, "time": latest["time"], "mode": latest["mode"]}
+                ).encode()
+            except (ValueError, sqlite3.Error):
+                status = 503
+                body = b'{"ready":false}'
+        elif self.path in ASSETS:
             file, mime = ASSETS[self.path]
             body = (ROOT / file).read_bytes()
         elif self.path in ("/api/status", "/api/history", "/metrics"):
@@ -74,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
                 ).encode()
         else:
             return self.send_error(404)
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")

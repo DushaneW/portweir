@@ -19,6 +19,7 @@ setpriv --reuid=daemon --regid=nogroup --clear-groups --bounding-set=-all python
 panel=$!
 sleep 1
 url=http://127.0.0.1:9187
+curl -fsS "$url/healthz" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ready"]'
 curl -fsS "$url/api/status" | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["dropped"]==5 and s["matched"]==11'
 curl -fsS "$url/metrics" | grep 'portweir_dropped_packets_total{service="udp_9999"} 4'
 curl -fsS "$url/metrics" | grep '^portweir_enforcing 1$'
@@ -39,4 +40,5 @@ with sqlite3.connect(os.environ["STATE_DIRECTORY"] + "/history.db") as db:
     db.execute("DELETE FROM samples")
 PY
 test "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/status")" = 503
+test "$(curl -s -o /dev/null -w '%{http_code}' "$url/healthz")" = 503
 TEST
