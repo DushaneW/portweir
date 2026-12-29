@@ -33,20 +33,24 @@ def snapshot(document):
         row = services.setdefault(
             name, {"matched": 0, "excess": 0, "dropped": 0, "reasons": {}}
         )
-        packets = next(
-            (e["counter"]["packets"] for e in rule["expr"] if "counter" in e), None
-        )
-        if packets is None:
+        counter = next((e["counter"] for e in rule["expr"] if "counter" in e), None)
+        if not counter or "bytes" not in counter or "packets" not in counter:
             raise ValueError(f"missing counter for {name}")
-        row["matched"] += packets
+        fields = ["matched"]
+        packets = counter["packets"]
         if label not in ("within", "trusted"):
-            row["excess"] += packets
+            fields.append("excess")
             if packets:
                 reasons = row["reasons"]
                 reasons[label] = reasons.get(label, 0) + packets
         if any("drop" in e for e in rule["expr"]):
             enforce = True
-            row["dropped"] += packets
+            fields.append("dropped")
+        for field in ("matched", "excess", "dropped"):
+            row.setdefault(field + "_bytes", 0)
+        for field in fields:
+            row[field] += packets
+            row[field + "_bytes"] += counter["bytes"]
     if not services or not managed or generation is None:
         raise ValueError("no Portweir counters")
     return {
@@ -68,6 +72,8 @@ def record(db, current, previous):
     now = current["time"]
     for field in ("matched", "excess", "dropped"):
         current[field] = sum(row[field] for row in current["services"].values())
+        key = field + "_bytes"
+        current[key] = sum(row.get(key, 0) for row in current["services"].values())
     comparable = (
         previous
         and previous["generation"] == current["generation"]
@@ -79,6 +85,16 @@ def record(db, current, previous):
         if 0 < elapsed <= 20 and current[key] >= previous[key]:
             rate = round((current[key] - previous[key]) / elapsed, 2)
         current[key + "_pps"] = rate
+        field = key + "_bytes"
+        current[key + "_bps"] = None
+        if (
+            0 < elapsed <= 20
+            and field in previous
+            and current[field] >= previous[field]
+        ):
+            current[key + "_bps"] = round(
+                8 * (current[field] - previous[field]) / elapsed, 2
+            )
     with db:
         db.execute(
             "INSERT OR REPLACE INTO samples VALUES (?, ?)", (now, json.dumps(current))

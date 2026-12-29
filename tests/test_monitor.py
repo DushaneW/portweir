@@ -41,6 +41,35 @@ class HistoryTests(unittest.TestCase):
             record(self.db, current, first)
             self.assertIsNone(current["matched_pps"])
 
+    def test_byte_totals_and_bits_per_second(self):
+        data = {
+            "nftables": [
+                {"table": {"handle": 1}},
+                {"chain": {"name": "managed_by_portweir"}},
+                {
+                    "rule": {
+                        "chain": "udp_27015",
+                        "comment": "bandwidth",
+                        "expr": [
+                            {"counter": {"packets": 2, "bytes": 800}},
+                            {"drop": None},
+                        ],
+                    }
+                },
+            ]
+        }
+        first = snapshot(data)
+        first["time"] = 10
+        record(self.db, first, None)
+        self.assertEqual(first["dropped_bytes"], 800)
+        self.assertIsNone(first["matched_bps"])
+        second = snapshot(data)
+        second["time"] = 15
+        second["services"]["udp_27015"]["matched_bytes"] += 500
+        record(self.db, second, first)
+        self.assertEqual(second["matched_bps"], 800)
+        self.assertEqual(second["excess_bps"], 0)
+
     def test_retention(self):
         record(self.db, sample(1, 1), None)
         record(self.db, sample(86402, 2), None)
