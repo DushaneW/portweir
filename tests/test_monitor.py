@@ -1,12 +1,16 @@
 import csv
 import io
 import sqlite3
+import tempfile
+import time
+from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
 from monitor.alerts import AlertState
 from monitor.collect import record, retention_seconds, snapshot
 from monitor.export import export
+from monitor.server import history
 
 
 def sample(ts, packets, generation=1):
@@ -109,6 +113,23 @@ class HistoryTests(unittest.TestCase):
     def test_unmanaged_table_is_not_a_sample(self):
         with self.assertRaises(ValueError):
             snapshot({"nftables": [{"table": {"handle": 1}}]})
+
+
+class PanelTests(unittest.TestCase):
+    def test_future_row_does_not_hide_recent_data(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("monitor.server.STATE", Path(folder)),
+        ):
+            db = sqlite3.connect(Path(folder) / "history.db")
+            try:
+                db.execute("CREATE TABLE samples(ts INTEGER PRIMARY KEY, payload TEXT)")
+                now = int(time.time())
+                record(db, sample(now + 900, 2), None)
+                record(db, sample(now, 1), None)
+                self.assertEqual(history(1)[0]["matched"], 1)
+            finally:
+                db.close()
 
 
 class AlertTests(unittest.TestCase):

@@ -21,7 +21,8 @@ ASSETS = {
 def history(limit=180):
     with closing(sqlite3.connect(f"file:{STATE}/history.db?mode=ro", uri=True)) as db:
         rows = db.execute(
-            "SELECT payload FROM samples ORDER BY ts DESC LIMIT ?", (limit,)
+            "SELECT payload FROM samples WHERE ts <= ? ORDER BY ts DESC LIMIT ?",
+            (int(time.time()), limit),
         )
         data = [json.loads(row[0]) for row in rows]
     if not data or not 0 <= time.time() - data[0]["time"] <= 20:
