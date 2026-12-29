@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
@@ -195,6 +195,62 @@ fn parse(config: &str) -> Result<Policy, String> {
     Ok(policy)
 }
 
+fn budgets(policy: &Policy) -> Result<BTreeMap<String, String>, String> {
+    let mut result = BTreeMap::new();
+    for service in &policy.service {
+        let (id, _) = service.binding()?;
+        let mut line = format!(
+            "ip={}/{} total={}/{} adaptive={}",
+            service.per_ip, service.burst, service.total, service.total_burst, service.adaptive
+        );
+        if let Some(max) = service.connections {
+            write!(line, " connections={max}").unwrap();
+        }
+        if let Some(b) = &service.bandwidth {
+            write!(line, " bytes={}/{}", b.bytes_per_second, b.burst_bytes).unwrap();
+        }
+        result.insert(id, line);
+    }
+    Ok(result)
+}
+
+pub fn diff(old: &str, new: &str) -> Result<String, String> {
+    let old = parse(old).map_err(|e| format!("old profile: {e}"))?;
+    let new = parse(new).map_err(|e| format!("new profile: {e}"))?;
+    let mut output = String::new();
+    for (name, a, b) in [
+        ("trusted", &old.trusted, &new.trusted),
+        ("blocked", &old.blocked, &new.blocked),
+    ] {
+        if a != b {
+            writeln!(
+                output,
+                "{name}: +{} -{}",
+                b.difference(a).count(),
+                a.difference(b).count()
+            )
+            .unwrap();
+        }
+    }
+    let before = budgets(&old)?;
+    let after = budgets(&new)?;
+    for id in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
+        if before.get(id) == after.get(id) {
+            continue;
+        }
+        if let Some(value) = before.get(id) {
+            writeln!(output, "- {id} {value}").unwrap();
+        }
+        if let Some(value) = after.get(id) {
+            writeln!(output, "+ {id} {value}").unwrap();
+        }
+    }
+    if output.is_empty() {
+        output.push_str("No policy changes\n");
+    }
+    Ok(output)
+}
+
 pub fn validate(config: &str) -> Result<usize, String> {
     Ok(parse(config)?.service.len())
 }
@@ -302,6 +358,22 @@ mod tests {
     use super::*;
 
     const GAME: &str = include_str!("../examples/game.toml");
+
+    #[test]
+    fn diff_ignores_comments_and_redacts_addresses() {
+        assert_eq!(
+            diff(GAME, &format!("# note\n{GAME}")).unwrap(),
+            "No policy changes\n"
+        );
+        let changed = format!(
+            "trusted = [\"192.0.2.1\"]\n{}",
+            GAME.replace("27015", "27016")
+        );
+        let result = diff(GAME, &changed).unwrap();
+        assert!(result.contains("trusted: +1 -0"));
+        assert!(!result.contains("192.0.2.1"));
+        assert!(result.contains("- udp_27015") && result.contains("+ udp_27016"));
+    }
 
     #[test]
     fn bandwidth_requires_a_complete_positive_udp_budget() {

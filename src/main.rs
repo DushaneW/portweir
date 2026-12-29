@@ -7,6 +7,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 const USAGE: &str = "usage: portweir summary FILE
        portweir validate FILE...
+       portweir diff OLD NEW
        portweir render|check|apply FILE [--enforce]
        portweir status|remove";
 
@@ -53,6 +54,11 @@ fn read_profile(path: &str) -> Result<String, String> {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args {
+        [cmd, old, new] if cmd == "diff" => {
+            let changes = policy::diff(&read_profile(old)?, &read_profile(new)?)?;
+            print!("{changes}");
+            return Ok(());
+        }
         [cmd, files @ ..] if cmd == "validate" && !files.is_empty() => {
             let mut failed = 0;
             for file in files {
