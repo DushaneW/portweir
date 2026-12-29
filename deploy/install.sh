@@ -1,11 +1,19 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+if [ "$#" -gt 2 ]; then
+    echo "usage: sh deploy/install.sh [binary [profile]]" >&2
+    exit 2
+fi
 bin=${1:-target/release/portweir}
+profile=${2:-examples/all.toml}
 root=${DESTDIR:-}
 if [ ! -f "$bin" ]; then
     echo "Missing Portweir binary: $bin" >&2
     exit 1
+fi
+if [ ! -e "$root/etc/portweir/host.toml" ]; then
+    "$bin" validate "$profile"
 fi
 if [ -z "$root" ]; then
     test "$(id -u)" = 0
@@ -22,7 +30,9 @@ install -m644 deploy/portweir.service deploy/portweir-collect.service \
     deploy/portweir-panel.service deploy/portweir-alerts.service "$root/etc/systemd/system/"
 install -d -m750 "$root/etc/portweir"
 if [ ! -e "$root/etc/portweir/host.toml" ]; then
-    install -m640 examples/all.toml "$root/etc/portweir/host.toml"
+    install -m640 "$profile" "$root/etc/portweir/host.toml"
+else
+    echo "Keeping existing host.toml"
 fi
 if [ ! -e "$root/etc/portweir/mode" ]; then
     printf 'FLAGS=\n' > "$root/etc/portweir/mode"
