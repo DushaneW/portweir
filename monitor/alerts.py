@@ -15,20 +15,40 @@ logger = logging.getLogger(__name__)
 @dataclass
 class AlertState:
     threshold: int
+    recovery: int | None = None
+    hold_seconds: int = 0
     active: bool = False
     retry_at: float = 0
+    pending_since: float | None = None
+    last_seen: float | None = None
+
+    def __post_init__(self):
+        if self.recovery is None:
+            self.recovery = self.threshold
+        if not 0 < self.recovery <= self.threshold or self.hold_seconds < 0:
+            raise ValueError("Require 0 < recovery <= threshold and a nonnegative hold")
 
     def update(self, sample, now, send):
         excess = sample["excess_pps"]
-        if excess is None or now < self.retry_at:
+        if self.last_seen is not None and now - self.last_seen > 20:
+            self.pending_since = None
+        self.last_seen = now
+        if excess is None:
+            self.pending_since = None
             return
-        high = excess >= self.threshold
+        high = excess >= (self.recovery if self.active else self.threshold)
         if high == self.active:
+            self.pending_since = None
+            return
+        if self.pending_since is None:
+            self.pending_since = now
+        if now < self.retry_at or now - self.pending_since < self.hold_seconds:
             return
         event = "Threshold exceeded" if high else "Recovered"
         self.retry_at = now + 30
         send(f"Portweir ({sample['mode']}) · {event} · {excess} packets/s over limit")
         self.active = high
+        self.pending_since = None
         self.retry_at = now + 300
 
 
@@ -46,7 +66,11 @@ def main():
     threshold = int(os.environ.get("ALERT_PPS", "100"))
     if threshold <= 0:
         raise SystemExit("ALERT_PPS must be positive")
-    state = AlertState(threshold)
+    state = AlertState(
+        threshold,
+        int(os.getenv("RECOVERY_PPS", threshold)),
+        int(os.getenv("ALERT_HOLD_SECONDS", "0")),
+    )
     http = build_opener(ProxyHandler({}), NoRedirect)
 
     def send(message):

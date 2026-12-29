@@ -83,6 +83,28 @@ class HistoryTests(unittest.TestCase):
 
 
 class AlertTests(unittest.TestCase):
+    def test_sustained_alert_and_lower_recovery(self):
+        state = AlertState(100, recovery=60, hold_seconds=10)
+        messages = []
+        for now, rate in [
+            (0, 120),
+            (5, 30),
+            (10, 140),
+            (15, 125),
+            (20, 110),
+            (325, 80),
+            (335, 75),
+        ]:
+            state.update({"mode": "observe", "excess_pps": rate}, now, messages.append)
+        self.assertEqual(len(messages), 1)
+        for now in [340, 345, 350]:
+            state.update({"mode": "observe", "excess_pps": 55}, now, messages.append)
+        self.assertEqual(len(messages), 2)
+
+    def test_invalid_recovery(self):
+        with self.assertRaises(ValueError):
+            AlertState(100, recovery=110)
+
     def test_threshold_cooldown_and_recovery(self):
         state = AlertState(100)
         events = []
