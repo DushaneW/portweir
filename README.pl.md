@@ -57,6 +57,16 @@ sudo ./target/release/portweir check host.toml
 
 Polecenie \`summary\` działa lokalnie bez uprawnień administratora. Pokazuje kolejność reguł, limity pakietów i bajtów oraz ostrzega o regułach ogólnych. Z list adresów podaje tylko ich liczebność. Do sprawdzenia reguł w jądrze użyj \`check\`.
 
+Przed instalacją sprawdź wszystkie profile i porównaj swoją konfigurację z przykładem FiveM. Ostatnie polecenie pokazuje regułę dla portu gry. Te trzy operacje działają bez uprawnień administratora i nie zmieniają zapory.
+
+```sh
+./target/release/portweir validate examples/*.toml
+./target/release/portweir diff examples/fivem.toml host.toml
+./target/release/portweir lookup host.toml udp 30120
+```
+
+Przy pierwszej instalacji możesz wybrać profil poleceniem `sudo sh deploy/install.sh target/release/portweir host.toml`. Instalator zachowuje istniejący plik `/etc/portweir/host.toml`.
+
 ### 3. Uruchom obserwację
 
 Poniższe kroki dotyczą pierwszej instalacji. Instalator zapisze profil zbiorczy, jeśli nie ma jeszcze konfiguracji. **Przed uruchomieniem usługi** podmień go na sprawdzony plik. Jeśli Portweir już działa, wykonaj kopię ustawień i skorzystaj z procedury przeładowania poniżej.
@@ -207,6 +217,7 @@ Zacznij od najbardziej ruchliwego okresu typowej pracy. Dla sklepu uwzględnij r
 | `total` / `total_burst` | Wspólne tempo i zapas dla jednej reguły, łącznie IPv4 i IPv6 | `total` |
 | `connections` | Jednoczesne połączenia TCP na adres | `connections_ip`, `connections_ip6` |
 | `bandwidth` | Bajty UDP na sekundę i zapas w bajtach dla całej usługi | `bandwidth` |
+| `bandwidth_per_ip` | Bajty UDP na sekundę i zapas dla jednego adresu | `source_bytes_ip`, `source_bytes_ip6` |
 | `adaptive` | Dodatkowy limit na adres przy długotrwałym obciążeniu | `pressure_ip`, `pressure_ip6` |
 
 **Przykład obliczeń.** Jeśli normalny szczyt wynosi 8 000 pakietów UDP/s i wybierasz 25% marginesu, w obserwacji sprawdź `total = 10000`. Zapas równy dwóm sekundom tego ruchu daje `total_burst = 20000`. Sprawdź, czy aplikacja rzeczywiście obsłuży takie tempo. Dla limitu bajtów 80 Mbit/s podzielone przez osiem daje 10 000 000 bajtów/s. Pozostaw miejsce dla innych usług. Sam licznik pakietów nie mierzy przepustowości łącza.
@@ -269,6 +280,16 @@ curl -fsS http://127.0.0.1:9187/metrics
 ```
 
 ## Historia przekroczeń
+
+Przełącz wykres między pkt/s i Mbit/s, żeby porównać liczbę pakietów z ich rozmiarem. Jeśli wielu graczy łączy się z jednego adresu, uwzględnij ich łączny ruch. Opcjonalny limit w bloku UDP `[[service]]` może wyglądać tak: `bandwidth_per_ip = { bytes_per_second = 250000, burst_bytes = 125000 }`. To przykład do obserwacji. Dobierz wartości na podstawie pomiarów.
+
+Aby zapisać ostatnie dwie godziny dla CS2, uruchom na serwerze
+
+```sh
+sudo -u portweir python3 /usr/local/lib/portweir/export.py --hours 2 --service udp_27015 > cs2.csv
+```
+
+Domyślnie historia obejmuje 24 godziny. W usłudze `portweir-collect` ustaw `RETENTION_HOURS` od 1 do 168. Zwiększenie okresu nie przywróci usuniętych próbek.
 
 Kliknij port lub wybierz protokół. **Limit history** grupuje kolejne pomiary z przekroczeniami dla danej usługi. Pokazuje przedziały czasu UTC, szczytowe tempo przekroczeń i liczbę odrzuconych pakietów. Kliknij **Export CSV**, aby porównać widoczne 5 lub 15 minut z logami aplikacji. W trybie obserwacji przekroczenia są rejestrowane bez odrzucania pakietów. Plik powstaje w przeglądarce.
 

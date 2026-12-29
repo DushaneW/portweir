@@ -57,6 +57,16 @@ sudo ./target/release/portweir check host.toml
 
 The offline summary lists rules in dispatch order, shows packet and byte budgets and flags fallback rules. It prints address counts only. Use \`check\` for kernel validation.
 
+Before installing, validate every profile and compare your configuration with the FiveM example. The last command shows the rule for the game port. All three commands run without root and leave the firewall untouched.
+
+```sh
+./target/release/portweir validate examples/*.toml
+./target/release/portweir diff examples/fivem.toml host.toml
+./target/release/portweir lookup host.toml udp 30120
+```
+
+For a first install, select your profile with `sudo sh deploy/install.sh target/release/portweir host.toml`. The installer preserves an existing `/etc/portweir/host.toml`.
+
 ### 3. Start in observe mode
 
 The following steps assume a fresh installation. The installer writes the combined example if no profile exists. Replace it with the file you checked **before starting the service**. On a working host, back up your current configuration first and use the reload procedure below.
@@ -207,6 +217,7 @@ Start with the busiest normal period you can observe. Include a campaign launch 
 | `total` / `total_burst` | Shared packets/s and burst for one binding across IPv4 and IPv6 | `total` |
 | `connections` | Concurrent TCP connections per address | `connections_ip`, `connections_ip6` |
 | `bandwidth` | UDP bytes/s and burst bytes across the service | `bandwidth` |
+| `bandwidth_per_ip` | UDP bytes/s and burst bytes per address | `source_bytes_ip`, `source_bytes_ip6` |
 | `adaptive` | Additional per-address limit under sustained pressure | `pressure_ip`, `pressure_ip6` |
 
 **Example calculation.** If the measured normal peak is 8,000 UDP packets/s and you choose 25% headroom, try `total = 10000` in observation. A two-second packet allowance would be `total_burst = 20000`. Confirm that the application can actually handle this rate. For bytes, 80 Mbit/s divided by eight is 10,000,000 bytes/s. Leave room for other services. Packet counters alone do not measure link capacity.
@@ -269,6 +280,16 @@ curl -fsS http://127.0.0.1:9187/metrics
 ```
 
 ## Limit history
+
+Switch between pkt/s and Mbit/s to see how packet volume relates to traffic size. Account for players sharing an IP. An optional UDP limit inside `[[service]]` could read `bandwidth_per_ip = { bytes_per_second = 250000, burst_bytes = 125000 }`. Try it in observe mode and tune it from measurements.
+
+To save the last two hours for CS2, run this on the server
+
+```sh
+sudo -u portweir python3 /usr/local/lib/portweir/export.py --hours 2 --service udp_27015 > cs2.csv
+```
+
+History defaults to 24 hours. Set `RETENTION_HOURS` from 1 to 168 on `portweir-collect`. Increasing retention cannot restore expired samples.
 
 Select a port or filter by protocol. **Limit history** groups consecutive samples with over-budget packets for that service. It shows UTC intervals, peak excess per second and actual drops. Use **Export CSV** to compare the visible 5 or 15 minutes with application logs. Observation records excess without dropping packets. Export runs in the browser.
 

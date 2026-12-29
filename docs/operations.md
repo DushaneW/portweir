@@ -63,6 +63,7 @@ shows the fraction of matched packets over budget for that row.
 
 - `GET /api/status` gives the latest sample. An offline sampler yields HTTP 503.
 - `GET /api/history` gives the chart data.
+- `GET /healthz` returns HTTP 200 for a current sample or 503 if unavailable.
 - `GET /metrics` exposes counters for local Prometheus.
 - Administration uses the CLI and systemd. The HTTP API is read-only.
 
@@ -76,6 +77,16 @@ For optional Discord alerts, store a webhook URL in a root-only file
 `/etc/portweir/discord` with mode 0600. Start `portweir-alerts.service`
 only if you want to send mode and aggregate excess rate to Discord.
 The default threshold is 100 packets/s, with a five-minute cooldown.
+
+To ignore brief spikes, run `sudo systemctl edit portweir-alerts` and add
+the following override. Restart the service after saving. This example waits
+for 15 seconds at or above 100 excess packets/s. An active alert clears
+when the rate falls below 60 packets/s.
+
+```ini
+[Service]
+Environment=ALERT_PPS=100 ALERT_HOLD_SECONDS=15 RECOVERY_PPS=60
+```
 
 ## Web and API proxy
 
