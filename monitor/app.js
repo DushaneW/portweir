@@ -202,6 +202,7 @@ function drawServices(data) {
 }
 
 let visibleEvents = [];
+el("eventView").onchange = () => { if (samples.length) drawEvents(); };
 
 function drawEvents() {
   const query = el("search").value.trim().toLowerCase();
@@ -211,6 +212,8 @@ function drawEvents() {
     (protocol === "all" || service.startsWith(protocol + "_")) &&
     nameOf(service).toLowerCase().includes(query)
   );
+  if (el("eventView").value === "dropped") visibleEvents = visibleEvents.filter(e => e.dropped > 0);
+  if (el("eventView").value === "peak") visibleEvents.sort((a,b) => b.peak - a.peak);
   const body = el("historyRows");
   body.replaceChildren();
   for (const e of visibleEvents) {

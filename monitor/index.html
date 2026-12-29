@@ -90,6 +90,11 @@
     <section id="events">
       <div class="row tools">
         <h2>Limit history</h2>
+        <select id="eventView" aria-label="Limit history view">
+          <option value="recent">Recent</option>
+          <option value="peak">Peak first</option>
+          <option value="dropped">Drops only</option>
+        </select>
         <small id="eventCount"></small>
         <button id="export" disabled>Export CSV</button>
       </div>
