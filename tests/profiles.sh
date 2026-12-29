@@ -39,6 +39,15 @@ burst = 100
 total = 200
 total_burst = 200
 bandwidth = { bytes_per_second = 1024, burst_bytes = 1024 }
+
+[[service]]
+protocol = "udp"
+port = 9997
+per_ip = 100
+burst = 100
+total = 200
+total_burst = 200
+bandwidth_per_ip = { bytes_per_second = 1024, burst_bytes = 1024 }
 CONFIG
 "$bin" apply "$file" --enforce
 python3 - <<'PY'
@@ -63,6 +72,19 @@ assert received("127.0.0.3",1) == 0
 assert received("127.0.0.4",5) == 4
 time.sleep(.6)
 assert received("127.0.0.5",4) == 2
+for family, address in [(socket.AF_INET,"127.0.0.1"), (socket.AF_INET6,"::1")]:
+    with socket.socket(family,socket.SOCK_DGRAM) as receiver:
+        receiver.bind((address,9997))
+        receiver.settimeout(.2)
+        for _ in range(5):
+            receiver.sendto(b"x"*900,receiver.getsockname())
+        assert len(receiver.recv(1024)) == 900
+        if family == socket.AF_INET:
+            with socket.socket(family,socket.SOCK_DGRAM) as other:
+                other.bind(("127.0.0.6",0))
+                other.sendto(b"next", receiver.getsockname())
+                while receiver.recv(1024) != b"next":
+                    pass
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as receiver:
     receiver.bind(("127.0.0.1",9998))
     receiver.settimeout(.1)
@@ -76,6 +98,8 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as receiver:
         pass
 PY
 nft list chain inet portweir udp_9998 | grep 'counter packets [1-4] .*bandwidth"'
+nft list chain inet portweir udp_9997 | grep 'counter packets [1-4] .*source_bytes_ip"'
+nft list chain inet portweir udp_9997 | grep 'counter packets [1-4] .*source_bytes_ip6"'
 nft list chain inet portweir udp_9999 | grep 'counter packets 2 .*pressure_ip"'
 nft list chain inet portweir udp_all | grep 'counter packets 0 .*within"'
 TEST

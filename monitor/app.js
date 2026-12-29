@@ -42,7 +42,8 @@ function reasons(rows) {
       const key = label.replace(/_ip6?$/, "");
       const name = {
         pressure: "Adaptive", connections: "Connections", ip: "Per address",
-        ip6: "Per address", total: "Service rate", blocked: "Blocklist", bandwidth: "Byte rate"
+        ip6: "Per address", total: "Service rate", blocked: "Blocklist", bandwidth: "Byte rate",
+        source_bytes: "Bytes per IP"
       }[key] || key;
       totals.set(name, (totals.get(name) || 0) + count);
     }

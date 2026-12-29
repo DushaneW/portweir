@@ -29,6 +29,7 @@ struct Service {
     adaptive: bool,
     connections: Option<u32>,
     bandwidth: Option<Bandwidth>,
+    bandwidth_per_ip: Option<Bandwidth>,
 }
 
 #[derive(Deserialize)]
@@ -85,7 +86,9 @@ impl Service {
         if self.protocol == Protocol::Tcp {
             selector.push_str(" tcp flags & (fin | syn | rst | ack) == syn");
         }
-        if self.bandwidth.is_some() && self.protocol != Protocol::Udp {
+        if (self.bandwidth.is_some() || self.bandwidth_per_ip.is_some())
+            && self.protocol != Protocol::Udp
+        {
             return Err(format!("{id}: bandwidth is supported only for UDP"));
         }
         Ok((id, selector))
@@ -127,6 +130,17 @@ impl Service {
         }
 
         for (family, kind) in FAMILIES {
+            if let Some(budget) = &self.bandwidth_per_ip {
+                let name = format!("{id}_{family}_bytes");
+                meter(&mut sets, &name, kind);
+                writeln!(
+                    rules,
+                    "    update @{name} {{ {family} saddr limit rate over {} bytes/second \
+                     burst {} bytes }} counter {verdict} comment \"source_bytes_{family}\"",
+                    budget.bytes_per_second, budget.burst_bytes
+                )
+                .unwrap();
+            }
             if let Some(max) = self.connections {
                 writeln!(
                     sets,
@@ -208,6 +222,14 @@ fn budgets(policy: &Policy) -> Result<BTreeMap<String, String>, String> {
         }
         if let Some(b) = &service.bandwidth {
             write!(line, " bytes={}/{}", b.bytes_per_second, b.burst_bytes).unwrap();
+        }
+        if let Some(b) = &service.bandwidth_per_ip {
+            write!(
+                line,
+                " bytes_per_ip={}/{}",
+                b.bytes_per_second, b.burst_bytes
+            )
+            .unwrap();
         }
         result.insert(id, line);
     }
@@ -292,6 +314,12 @@ pub fn summary(config: &str) -> Result<String, String> {
     for service in &policy.service {
         let (id, _) = service.binding()?;
         let mut options = Vec::new();
+        if let Some(b) = &service.bandwidth_per_ip {
+            options.push(format!(
+                "{} B/s per IP + {} B burst",
+                b.bytes_per_second, b.burst_bytes
+            ));
+        }
         if service.adaptive {
             options.push("adaptive".to_owned());
         }
@@ -383,6 +411,21 @@ mod tests {
     use super::*;
 
     const GAME: &str = include_str!("../examples/game.toml");
+
+    #[test]
+    fn source_byte_budget_is_udp_only_and_independent() {
+        let config =
+            format!("{GAME}\nbandwidth_per_ip = {{ bytes_per_second = 4096, burst_bytes = 2048 }}");
+        let rules = render(&config, true).unwrap();
+        assert!(rules.contains("source_bytes_ip6"));
+        assert!(rules.contains("source_bytes_ip\""));
+        assert!(
+            diff(GAME, &config)
+                .unwrap()
+                .contains("bytes_per_ip=4096/2048")
+        );
+        assert!(render(&config.replace("udp", "tcp"), true).is_err());
+    }
 
     #[test]
     fn lookup_prefers_port_rules() {
