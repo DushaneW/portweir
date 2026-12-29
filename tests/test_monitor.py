@@ -1,9 +1,12 @@
+import csv
+import io
 import sqlite3
 import unittest
 from unittest.mock import Mock, patch
 
 from monitor.alerts import AlertState
 from monitor.collect import record, retention_seconds, snapshot
+from monitor.export import export
 
 
 def sample(ts, packets, generation=1):
@@ -77,9 +80,24 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(
                 self.db.execute("SELECT ts FROM samples").fetchall(), [(3602,)]
             )
-        with patch.dict("os.environ", RETENTION_HOURS="0"):
-            with self.assertRaises(ValueError):
-                retention_seconds()
+        with (
+            patch.dict("os.environ", RETENTION_HOURS="0"),
+            self.assertRaises(ValueError),
+        ):
+            retention_seconds()
+
+    def test_export_filters_time_and_service(self):
+        record(self.db, sample(5, 1), None)
+        record(self.db, sample(10, 4), None)
+        out = io.StringIO()
+        export(self.db, out, 7, 11, "tcp_443")
+        rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["matched"], "4")
+        self.assertEqual(rows[0]["matched_bytes"], "")
+        out = io.StringIO()
+        export(self.db, out, 0, 10, "udp_27015")
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
 
     def test_retention(self):
         record(self.db, sample(1, 1), None)
