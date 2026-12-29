@@ -1,9 +1,9 @@
 import sqlite3
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from monitor.alerts import AlertState
-from monitor.collect import record, snapshot
+from monitor.collect import record, retention_seconds, snapshot
 
 
 def sample(ts, packets, generation=1):
@@ -69,6 +69,17 @@ class HistoryTests(unittest.TestCase):
         record(self.db, second, first)
         self.assertEqual(second["matched_bps"], 800)
         self.assertEqual(second["excess_bps"], 0)
+
+    def test_custom_retention(self):
+        with patch.dict("os.environ", RETENTION_HOURS="1"):
+            record(self.db, sample(1, 1), None)
+            record(self.db, sample(3602, 2), None, retention_seconds())
+            self.assertEqual(
+                self.db.execute("SELECT ts FROM samples").fetchall(), [(3602,)]
+            )
+        with patch.dict("os.environ", RETENTION_HOURS="0"):
+            with self.assertRaises(ValueError):
+                retention_seconds()
 
     def test_retention(self):
         record(self.db, sample(1, 1), None)

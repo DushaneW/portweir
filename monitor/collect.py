@@ -68,7 +68,14 @@ def sample():
     return snapshot(json.loads(data))
 
 
-def record(db, current, previous):
+def retention_seconds():
+    hours = int(os.getenv("RETENTION_HOURS", "24"))
+    if not 1 <= hours <= 168:
+        raise ValueError("RETENTION_HOURS must be between 1 and 168")
+    return hours * 3600
+
+
+def record(db, current, previous, retention=86400):
     now = current["time"]
     for field in ("matched", "excess", "dropped"):
         current[field] = sum(row[field] for row in current["services"].values())
@@ -99,10 +106,11 @@ def record(db, current, previous):
         db.execute(
             "INSERT OR REPLACE INTO samples VALUES (?, ?)", (now, json.dumps(current))
         )
-        db.execute("DELETE FROM samples WHERE ts < ?", (now - 86400,))
+        db.execute("DELETE FROM samples WHERE ts < ?", (now - retention,))
 
 
 def main():
+    retention = retention_seconds()
     db = sqlite3.connect(STATE / "history.db")
     db.execute(
         "CREATE TABLE IF NOT EXISTS samples(ts INTEGER PRIMARY KEY, payload TEXT)"
@@ -111,7 +119,7 @@ def main():
     while True:
         try:
             current = sample()
-            record(db, current, previous)
+            record(db, current, previous, retention)
             previous = current
         except (
             OSError,
