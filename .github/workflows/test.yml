@@ -13,6 +13,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked
+      - run: target/debug/portweir validate examples/*.toml
       - run: python3 -m unittest discover -s tests
       - run: sudo apt-get update && sudo apt-get install -y nftables iputils-ping
       - run: sudo sh tests/netns.sh
@@ -26,4 +27,4 @@ jobs:
       - run: node --check monitor/sample.js
       - run: node --test tests/events.test.js
       - run: cargo build --release --locked
-      - run: DESTDIR="$RUNNER_TEMP/stage" sh deploy/install.sh
+      - run: sh tests/install.sh

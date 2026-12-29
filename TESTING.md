@@ -41,6 +41,16 @@ capacity certification is implied.
 
 ## Verification
 
+The staged installation test checks a rejected input, a first install with
+the CS2 profile and a second install that must preserve the selected profile
+and operating mode. It uses a temporary directory and needs no root access.
+
+```sh
+cargo build --release --locked
+target/release/portweir validate examples/*.toml
+sh tests/install.sh
+```
+
 Run the profile checks with Python 3.11+ for the standard TOML parser.
 The CLI suite compares every profile in observe and enforce mode. The
 documentation tests compare both guides, the CS2 example and game budgets.
