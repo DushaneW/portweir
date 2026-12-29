@@ -1,5 +1,16 @@
 use std::process::Command;
 
+#[test]
+fn validate_continues_after_bad_input() {
+    let run = Command::new(env!("CARGO_BIN_EXE_portweir"))
+        .args(["validate", "Cargo.toml", "examples/cs2.toml", "README.md"])
+        .output()
+        .unwrap();
+    assert!(!run.status.success());
+    assert!(String::from_utf8_lossy(&run.stdout).contains("cs2.toml: OK"));
+    assert!(String::from_utf8_lossy(&run.stderr).contains("2 invalid profiles"));
+}
+
 fn render(path: &str, extra: &[&str]) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_portweir"))
         .args(["render", path])

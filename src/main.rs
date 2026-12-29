@@ -6,6 +6,7 @@ use std::io::Write;
 use std::process::{Command, ExitCode, Stdio};
 
 const USAGE: &str = "usage: portweir summary FILE
+       portweir validate FILE...
        portweir render|check|apply FILE [--enforce]
        portweir status|remove";
 
@@ -46,8 +47,29 @@ fn nft(args: &[&str], input: Option<&str>) -> Result<(), String> {
     sent.map_err(|e| e.to_string())
 }
 
+fn read_profile(path: &str) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     match args {
+        [cmd, files @ ..] if cmd == "validate" && !files.is_empty() => {
+            let mut failed = 0;
+            for file in files {
+                match read_profile(file).and_then(|input| policy::validate(&input)) {
+                    Ok(count) => println!("{file}: OK ({count} bindings)"),
+                    Err(error) => {
+                        eprintln!("{file}: {error}");
+                        failed += 1;
+                    }
+                }
+            }
+            return if failed == 0 {
+                Ok(())
+            } else {
+                Err(format!("{failed} invalid profiles"))
+            };
+        }
         [cmd] if cmd == "status" => return nft(&["-t", "list", "table", "inet", "portweir"], None),
         [cmd] if cmd == "remove" => {
             if table_exists()? {
@@ -74,7 +96,7 @@ fn run(args: &[String]) -> Result<(), String> {
     {
         return Err(USAGE.into());
     }
-    let config = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let config = read_profile(path)?;
     if cmd == "summary" {
         print!("{}", policy::summary(&config)?);
         return Ok(());

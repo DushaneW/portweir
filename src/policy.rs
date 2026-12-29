@@ -195,6 +195,10 @@ fn parse(config: &str) -> Result<Policy, String> {
     Ok(policy)
 }
 
+pub fn validate(config: &str) -> Result<usize, String> {
+    Ok(parse(config)?.service.len())
+}
+
 pub fn summary(config: &str) -> Result<String, String> {
     let policy = parse(config)?;
     let mut output = format!(
