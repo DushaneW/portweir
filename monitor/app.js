@@ -13,6 +13,9 @@ let protocol = "all";
 let selection = null;
 let paused = false;
 let timer;
+const bandwidth = () => el("units").value === "bits";
+const mbit = new Intl.NumberFormat("en", {maximumFractionDigits: 3});
+const rateLabel = n => !bandwidth() || n == null ? format(n) : mbit.format(n);
 
 function nameOf(key) {
   if (!key) return "All services";
@@ -71,18 +74,22 @@ function breakdown(latest) {
 }
 
 // Counters reset on apply. Keep gaps instead of connecting different tables.
-function rates(data, key) {
-  if (!key) return data;
+function rates(data, key, bits = false) {
+  if (!key && !bits) return data;
   return data.map((sample, index) => {
     const prev = data[index - 1];
-    const a = prev?.services[key];
-    const b = sample.services[key];
+    const a = key ? prev?.services[key] : prev;
+    const b = key ? sample.services[key] : sample;
     const point = {time: sample.time, matched_pps: null, excess_pps: null};
     if (!a || !b || sample.matched_pps == null || prev.generation !== sample.generation) return point;
     const dt = sample.time - prev.time;
-    if (dt <= 0 || dt > 20 || b.matched < a.matched || b.excess < a.excess) return point;
-    point.matched_pps = (b.matched - a.matched) / dt;
-    point.excess_pps = (b.excess - a.excess) / dt;
+    if (dt <= 0 || dt > 20) return point;
+    const matched = bits ? "matched_bytes" : "matched";
+    const excess = bits ? "excess_bytes" : "excess";
+    if (!(b[matched] >= a[matched] && b[excess] >= a[excess])) return point;
+    const scale = (bits ? 8 / 1e6 : 1) / dt;
+    point.matched_pps = (b[matched] - a[matched]) * scale;
+    point.excess_pps = (b[excess] - a[excess]) * scale;
     return point;
   });
 }
@@ -90,9 +97,9 @@ function rates(data, key) {
 function readPoint(point, inspect = false) {
   const within = point.matched_pps == null || point.excess_pps == null
     ? null : Math.max(0, point.matched_pps - point.excess_pps);
-  el("matched").textContent = format(within);
-  el("excess").textContent = format(point.excess_pps);
-  el("readout").textContent = inspect ? clock(point.time) + " UTC" : "packets / s";
+  el("matched").textContent = rateLabel(within);
+  el("excess").textContent = rateLabel(point.excess_pps);
+  el("readout").textContent = inspect ? clock(point.time) + " UTC" : bandwidth() ? "Mbit / s" : "packets / s";
   el("cursor").setAttribute("d", inspect ? "M" + point.x + ",0v220" : "");
 }
 
@@ -100,12 +107,13 @@ function drawChart(data) {
   const end = data.at(-1).time;
   const start = end - minutes * 60;
   const x = t => (t - start) * 1000 / (end - start);
-  series = rates(data, selection).filter(s => s.time >= start).map(s => ({...s, x: x(s.time)}));
-  const peak = Math.max(4, ...series.map(s => s.matched_pps));
+  el("chart").setAttribute("aria-label", bandwidth() ? "Matched and excess Mbit per second" : "Matched and excess packets per second");
+  series = rates(data, selection, bandwidth()).filter(s => s.time >= start).map(s => ({...s, x: x(s.time)}));
+  const peak = Math.max(bandwidth() ? 0.004 : 4, ...series.map(s => s.matched_pps));
   const step = 10 ** Math.floor(Math.log10(peak)) / 2;
   const top = step * Math.ceil(peak / step);
   const ticks = [0, 1, 2, 3, 4];
-  el("scale").replaceChildren(...ticks.map(i => span(format((4 - i) * top / 4))));
+  el("scale").replaceChildren(...ticks.map(i => span(rateLabel((4 - i) * top / 4))));
   el("times").replaceChildren(...ticks.map(i => span(clock(start + (end - start) * i / 4))));
   const width = 1000 * 5 / (end - start) * 0.84;
   for (const [id, key] of [["traffic", "matched_pps"], ["over", "excess_pps"]]) {
@@ -124,8 +132,8 @@ function spark(data, key) {
   svg.setAttribute("viewBox", "0 0 180 28");
   svg.setAttribute("preserveAspectRatio", "none");
   const path = document.createElementNS(ns, "path");
-  const points = rates(data, key);
-  const max = Math.max(1, ...points.map(p => p.matched_pps));
+  const points = rates(data, key, bandwidth());
+  const max = Math.max(0.000001, ...points.map(p => p.matched_pps));
   const start = points.at(-1).time - minutes * 60;
   let command = "M";
   let d = "";
@@ -243,6 +251,7 @@ function controls(id, onChange) {
 controls("period", value => { minutes = Number(value); });
 controls("protocol", value => { protocol = value; selection = null; });
 el("reset").onclick = () => inspect(null);
+el("units").onchange = update;
 el("search").oninput = () => { selection = null; update(); };
 el("chart").onpointermove = event => {
   if (!series.length) return;

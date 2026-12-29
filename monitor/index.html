@@ -27,6 +27,10 @@
     <div class="row heading">
       <h1 id="scope">All services</h1>
       <button id="reset" hidden>Clear selection ×</button>
+      <select id="units" aria-label="Chart units">
+        <option value="packets">Packets/s</option>
+        <option value="bits">Mbit/s</option>
+      </select>
       <div id="period" class="tabs" role="group" aria-label="Time range">
         <button data-value="5" aria-pressed="false">5 min</button>
         <button data-value="15" aria-pressed="true">15 min</button>
