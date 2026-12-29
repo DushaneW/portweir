@@ -3,8 +3,8 @@ import io
 import sqlite3
 import tempfile
 import time
-from pathlib import Path
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from monitor.alerts import AlertState

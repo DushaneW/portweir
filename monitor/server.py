@@ -19,7 +19,8 @@ ASSETS = {
 
 
 def history(limit=180):
-    with closing(sqlite3.connect(f"file:{STATE}/history.db?mode=ro", uri=True)) as db:
+    uri = (STATE / "history.db").resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         rows = db.execute(
             "SELECT payload FROM samples WHERE ts <= ? ORDER BY ts DESC LIMIT ?",
             (int(time.time()), limit),
