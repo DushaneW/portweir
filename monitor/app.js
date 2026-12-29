@@ -157,11 +157,26 @@ function inspect(key) {
   update();
 }
 
+let order = "matched";
+let descending = true;
+for (const button of document.querySelectorAll("button[data-sort]")) {
+  button.onclick = () => {
+    descending = button.dataset.sort !== order || !descending;
+    order = button.dataset.sort;
+    document.querySelector("th[aria-sort]")?.removeAttribute("aria-sort");
+    button.parentElement.setAttribute("aria-sort", descending ? "descending" : "ascending");
+    update();
+  };
+}
+
 function drawServices(data) {
   const body = document.querySelector("tbody");
   const focused = document.activeElement?.dataset.service;
   const query = el("search").value.trim().toLowerCase();
-  const rows = Object.entries(data.at(-1).services).sort((a,b) => b[1].matched - a[1].matched);
+  const score = row => order === "ratio" ? row.excess / (row.matched || 1) : row[order];
+  const rows = Object.entries(data.at(-1).services).sort(([a, x], [b, y]) =>
+    (descending ? -1 : 1) * (score(x) - score(y)) || a.localeCompare(b)
+  );
   body.replaceChildren();
   for (const [key, row] of rows) {
     if (protocol !== "all" && !key.startsWith(protocol + "_")) continue;

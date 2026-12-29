@@ -71,6 +71,9 @@ aside { border-left: 1px solid var(--line); padding-left: 26px; display: flex; f
 table { width: 100%; border-collapse: collapse; white-space: nowrap }
 th,td { text-align: right; border-bottom: 1px solid var(--line); padding: 0 12px }
 th { background: #f0f2f4; font-weight: normal; color: var(--quiet); height: 34px; font-size: 13px }
+th[aria-sort] button { color: var(--blue) }
+th[aria-sort=descending] button::after { content: " ↓" }
+th[aria-sort=ascending] button::after { content: " ↑" }
 td { font: 15px var(--mono); height: 46px }
 th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align: left }
 td:first-child { width: 19% }
