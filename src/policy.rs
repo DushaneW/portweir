@@ -214,6 +214,31 @@ fn budgets(policy: &Policy) -> Result<BTreeMap<String, String>, String> {
     Ok(result)
 }
 
+pub fn lookup(config: &str, protocol: &str, port: u16) -> Result<String, String> {
+    let proto = match protocol {
+        "tcp" => Protocol::Tcp,
+        "udp" => Protocol::Udp,
+        _ => return Err("select tcp or udp".into()),
+    };
+    if port == 0 {
+        return Err("port must be 1..65535".into());
+    }
+    let policy = parse(config)?;
+    let matched = policy
+        .service
+        .iter()
+        .find(|s| s.protocol == proto && (s.all || s.port == Some(port)));
+    let Some(service) = matched else {
+        return Ok(format!("{protocol}/{port}: no matching service"));
+    };
+    let (id, _) = service.binding()?;
+    let kind = if service.all { "fallback" } else { "explicit" };
+    Ok(format!(
+        "{protocol}/{port}: {id} ({kind}) {}",
+        budgets(&policy)?[&id]
+    ))
+}
+
 pub fn diff(old: &str, new: &str) -> Result<String, String> {
     let old = parse(old).map_err(|e| format!("old profile: {e}"))?;
     let new = parse(new).map_err(|e| format!("new profile: {e}"))?;
@@ -358,6 +383,19 @@ mod tests {
     use super::*;
 
     const GAME: &str = include_str!("../examples/game.toml");
+
+    #[test]
+    fn lookup_prefers_port_rules() {
+        let all = include_str!("../examples/all.toml");
+        assert!(lookup(all, "udp", 27015).unwrap().contains("(explicit)"));
+        assert!(
+            lookup(all, "tcp", 22)
+                .unwrap()
+                .contains("tcp_all (fallback)")
+        );
+        assert!(lookup(GAME, "tcp", 27015).unwrap().contains("no matching"));
+        assert!(lookup(GAME, "udp", 0).is_err());
+    }
 
     #[test]
     fn diff_ignores_comments_and_redacts_addresses() {

@@ -8,6 +8,7 @@ use std::process::{Command, ExitCode, Stdio};
 const USAGE: &str = "usage: portweir summary FILE
        portweir validate FILE...
        portweir diff OLD NEW
+       portweir lookup FILE tcp|udp PORT
        portweir render|check|apply FILE [--enforce]
        portweir status|remove";
 
@@ -54,6 +55,11 @@ fn read_profile(path: &str) -> Result<String, String> {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args {
+        [cmd, file, protocol, port] if cmd == "lookup" => {
+            let port = port.parse::<u16>().map_err(|_| "invalid port")?;
+            println!("{}", policy::lookup(&read_profile(file)?, protocol, port)?);
+            return Ok(());
+        }
         [cmd, old, new] if cmd == "diff" => {
             let changes = policy::diff(&read_profile(old)?, &read_profile(new)?)?;
             print!("{changes}");
