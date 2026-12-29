@@ -10,7 +10,8 @@ const USAGE: &str = "usage: portweir summary FILE
        portweir diff OLD NEW
        portweir lookup FILE tcp|udp PORT
        portweir render|check|apply FILE [--enforce]
-       portweir status|remove";
+       portweir status|remove
+Use - as FILE for summary and render to read standard input.";
 
 const NFT: &str = "/usr/sbin/nft";
 
@@ -108,7 +109,11 @@ fn run(args: &[String]) -> Result<(), String> {
     {
         return Err(USAGE.into());
     }
-    let config = read_profile(path)?;
+    let config = if path == "-" && matches!(cmd.as_str(), "summary" | "render") {
+        std::io::read_to_string(std::io::stdin().lock()).map_err(|e| e.to_string())?
+    } else {
+        read_profile(path)?
+    };
     if cmd == "summary" {
         print!("{}", policy::summary(&config)?);
         return Ok(());

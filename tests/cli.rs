@@ -11,6 +11,21 @@ fn validate_continues_after_bad_input() {
     assert!(String::from_utf8_lossy(&run.stderr).contains("2 invalid profiles"));
 }
 
+#[test]
+fn piped_profile_renders_like_a_file() {
+    let file = std::fs::File::open("examples/web.toml").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_portweir"))
+        .args(["render", "-"])
+        .stdin(file)
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert_eq!(
+        String::from_utf8(result.stdout).unwrap(),
+        render("examples/web.toml", &[])
+    );
+}
+
 fn render(path: &str, extra: &[&str]) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_portweir"))
         .args(["render", path])
