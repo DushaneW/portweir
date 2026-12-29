@@ -30,11 +30,20 @@ def history(limit=180):
 
 
 def metrics(current):
+    yield "# TYPE portweir_enforcing gauge"
+    yield f"portweir_enforcing {int(current['mode'] == 'enforce')}"
+    yield "# TYPE portweir_sample_timestamp_seconds gauge"
+    yield f"portweir_sample_timestamp_seconds {current['time']}"
     for field in ("matched", "excess", "dropped"):
         name = f"portweir_{field}_packets_total"
         yield f"# TYPE {name} counter"
         for service, row in current["services"].items():
             yield f'{name}{{service="{service}"}} {row[field]}'
+        name = f"portweir_{field}_bytes_total"
+        yield f"# TYPE {name} counter"
+        for service, row in current["services"].items():
+            if field + "_bytes" in row:
+                yield f'{name}{{service="{service}"}} {row[field + "_bytes"]}'
     yield "# TYPE portweir_limit_packets_total counter"
     for service, row in current["services"].items():
         for reason, count in row.get("reasons", {}).items():
